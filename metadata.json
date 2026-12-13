@@ -1,0 +1,8 @@
+{
+  "name": "Pan-African Enterprise \u0026 Education Grant Foundation",
+  "description": "Trust-verified pan-African grant portal for African businesses and schools, with cycle governance, corporate KYC, blind rubric scoring, and full audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
