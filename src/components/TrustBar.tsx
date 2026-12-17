@@ -48,17 +48,15 @@ export function TrustBar({ legal, openCycle, upcomingCycle, monthlyCohort }: Tru
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold uppercase tracking-wide text-[#0D1B17] dark:text-white">{legal.programmeName}</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono text-[#0B5335] dark:text-emerald-300 tabular-nums font-semibold">{legal.rcNumber}</span>
-          <span aria-hidden="true" className="hidden lg:inline">·</span>
-          <span className="hidden lg:inline">{legal.registeredAddress}</span>
-          <span aria-hidden="true">·</span>
-          <span>{legal.supportEmail}</span>
+          <span className="font-mono text-[#0B5335] dark:text-emerald-300 font-semibold">200 Monthly Spots · 50 Winners</span>
+          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span className="hidden sm:inline">{legal.supportEmail}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0">
           {monthlyCohort && (
             <span className="font-mono text-[#0B5335] dark:text-emerald-300 tabular-nums font-semibold">
-              Pool {monthlyCohort.claimedSlots}/{monthlyCohort.maxContestants}
+              Spots: {monthlyCohort.claimedSlots}/{monthlyCohort.maxContestants}
             </span>
           )}
           {!isClosed ? (

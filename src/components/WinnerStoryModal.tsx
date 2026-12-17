@@ -1,5 +1,6 @@
 import { ArrowLeft, Calendar, Globe2, HeartHandshake, Quote, Sparkles, X } from 'lucide-react';
 import { Winner } from '../types.ts';
+import { ResilientImage } from './ResilientImage.tsx';
 
 interface WinnerStoryModalProps {
   winner: Winner | null;
@@ -33,7 +34,7 @@ export function WinnerStoryModal({ winner, onClose, onApplyClick }: WinnerStoryM
             Back to Stories
           </button>
           <span className="text-[11px] font-mono font-semibold uppercase tracking-widest text-[#92400E] dark:text-amber-300">
-            Verified Grantee Profile · {winner.track} TRACK
+            Verified Grantee Profile · {winner.track === 'SCHOOL' ? 'School Track' : 'Business Track'}
           </span>
           <button
             type="button"
@@ -49,18 +50,12 @@ export function WinnerStoryModal({ winner, onClose, onApplyClick }: WinnerStoryM
           {/* Portrait + Identity Grid */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             <div className="md:col-span-5 aspect-[4/3] rounded-2xl overflow-hidden bg-emerald-950/10 dark:bg-stone-800 border border-emerald-950/15 dark:border-white/12">
-              {winner.photoUrl ? (
-                <img
-                  src={winner.photoUrl}
-                  alt={`${winner.publicName} — ${winner.businessName}`}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-center"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-stone-500">
-                  Portrait Verified
-                </div>
-              )}
+              <ResilientImage
+                src={winner.photoUrl}
+                alt={`${winner.publicName} — ${winner.businessName}`}
+                fallbackLabel={winner.publicName}
+                className="w-full h-full object-cover object-center"
+              />
             </div>
 
             <div className="md:col-span-7 space-y-3">

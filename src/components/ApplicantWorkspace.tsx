@@ -46,6 +46,7 @@ import {
   Cycle,
   EligibilitySeedData,
   EntryTier,
+  FormRulesSetting,
   MonthlyCohortStatus,
   OfficialReceipt,
   PaymentClearingConfig,
@@ -54,14 +55,99 @@ import {
   SecondChanceRecord,
   TrackType,
 } from '../types.ts';
+import { FeedbackMessage, FeedbackToast, playSubmissionChime } from './FeedbackToast.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 import { getCycleCountdown } from './TrustBar.tsx';
+
+function formatAppStatus(s?: string | null) {
+  switch (s) {
+    case 'DRAFT':
+      return 'Saved Draft';
+    case 'SUBMITTED':
+      return 'Submitted';
+    case 'PAYMENT_PENDING':
+      return 'Payment Under Review';
+    case 'PASSED_SCREENING':
+      return 'Approved for Next Stage';
+    case 'SHORTLISTED':
+      return 'Shortlisted';
+    case 'PAID':
+      return 'Published & Confirmed';
+    case 'SELECTED':
+      return 'Selected Winner';
+    case 'SECOND_CHANCE':
+      return 'Second-Chance Eligible';
+    case 'ELIGIBILITY_FAILED':
+      return 'Needs Update';
+    case 'PAYMENT_EXPIRED':
+      return 'Window Expired';
+    default:
+      return s ? s.replace(/_/g, ' ') : 'In Progress';
+  }
+}
+
+function formatPayStatus(s?: string | null) {
+  switch (s) {
+    case 'UNPAID':
+      return 'Not Yet Paid';
+    case 'PENDING':
+      return 'Under Review';
+    case 'PAID':
+    case 'PAID_OVERPAID':
+      return 'Confirmed';
+    case 'UNDERPAID':
+      return 'Partial Amount';
+    case 'REFUNDED':
+      return 'Refunded';
+    default:
+      return s ? s.replace(/_/g, ' ') : 'Pending';
+  }
+}
+
+function formatPayoutStage(s?: string | null) {
+  switch (s) {
+    case 'COMPLETED':
+      return 'Completed';
+    case 'VERIFIED':
+      return 'Verified';
+    case 'PROCESSING':
+      return 'Processing';
+    case 'NOT_STARTED':
+    default:
+      return 'Awaiting Verification';
+  }
+}
+
+function formatDocType(t?: string | null) {
+  switch (t) {
+    case 'CAC_CERTIFICATE':
+      return 'Registration Document';
+    case 'TAX_CLEARANCE':
+      return 'Tax Document';
+    case 'PROOF_OF_ENROLMENT':
+      return 'School Letter / ID';
+    case 'FINANCIAL_STATEMENT':
+      return 'Supporting Summary';
+    default:
+      return t ? t.replace(/_/g, ' ') : 'Document';
+  }
+}
+
+function formatEntryTier(tier?: string | null) {
+  return tier === 'TEAM' ? 'Team (4–10 Members)' : 'Individual Entry';
+}
+
+function formatMethodLabel(code?: string | null) {
+  return code ? code.replace(/_/g, ' ') : 'Bank Transfer';
+}
 
 interface ApplicantWorkspaceProps {
   user: AuthUser;
   cycles: Cycle[];
   africanCountries: string[];
   paymentConfig?: PaymentClearingConfig;
+  formRules?: FormRulesSetting;
   supportEmail?: string;
   initialVerificationToken?: string;
   eligibilitySeed?: EligibilitySeedData | null;
@@ -104,6 +190,7 @@ interface WizardAnswers {
   acceptedTermsStep1: boolean;
   expectedGrantAmount: number;
   entryTier: EntryTier;
+  skippedItems: string[];
   teamEntry: {
     memberCount: number;
     scopeMode: TeamScopeKey;
@@ -111,6 +198,7 @@ interface WizardAnswers {
   };
   identity: {
     fullName: string;
+    pronoun: 'He / Him' | 'She / Her' | 'Rather not say' | '';
     dob: string;
     nationality: string;
     country: string;
@@ -217,6 +305,7 @@ function createInitialAnswers(
     acceptedTermsStep1: false,
     expectedGrantAmount: feeDefaults.individualReward,
     entryTier: 'INDIVIDUAL',
+    skippedItems: [],
     teamEntry: {
       memberCount: 4,
       scopeMode: 'PER_MEMBER_STEP',
@@ -228,13 +317,14 @@ function createInitialAnswers(
       ],
     },
     identity: {
-      fullName: '',
+      fullName: user.fullName || '',
+      pronoun: '',
       dob: defaultDob,
       nationality: defaultCountry,
       country: defaultCountry,
       state: '',
       city: '',
-      phone: user.phone || '+234',
+      phone: user.phone || '',
       email: user.email,
       idType: 'NIN',
       idNumber: '',
@@ -333,6 +423,7 @@ function mergeAnswers(base: WizardAnswers, saved: Record<string, any> | undefine
     acceptedTermsStep1: Boolean(saved.acceptedTermsStep1 ?? saved.declarations?.truthfulInformation),
     expectedGrantAmount: Number(saved.expectedGrantAmount) || base.expectedGrantAmount,
     entryTier: saved.entryTier === 'TEAM' ? 'TEAM' : base.entryTier,
+    skippedItems: Array.isArray(saved.skippedItems) ? saved.skippedItems : base.skippedItems,
     teamEntry: {
       memberCount: Math.min(10, Math.max(4, Number(saved.teamEntry?.memberCount || base.teamEntry.memberCount))),
       scopeMode: (['PER_MEMBER_STEP', 'SHARED_POOL', 'REGIONAL_SCALE'].includes(String(saved.teamEntry?.scopeMode))
@@ -479,32 +570,24 @@ function PaymentDeadlineTimer({ deadlineIso }: { deadlineIso: string | null | un
 
 const RESUBMISSION_TIPS: Record<number, { start: string; continue: string }> = {
   1: {
-    start: 'Begin your priority inclusion story with concrete numbers: "For [X] years in [City], I have sustained [Y] households or staff using..."',
-    continue: 'Continue by naming the exact bottleneck (e.g., manual processing, unreliable cold storage, or school lab shortages) and ensure your ID & Terms are double-checked.',
+    start: 'Confirm your full name, how you wish to be called, and a quick personal or community resilience note if you qualify for Priority Inclusion.',
+    continue: 'If entering as a Team (4–10 members), assign distinct operational roles so reviewers see balanced execution capacity.',
   },
   2: {
-    start: 'Ensure your Corporate Bank Account Name matches your Legal Entity Name word-for-word, and verify RC/TIN digits have zero typos.',
-    continue: 'If registering a Team (4–10 members), assign distinct operational roles to each member so reviewers see balanced execution capacity.',
+    start: 'Verify your venture or school name and bank payout digits have zero typos before proceeding.',
+    continue: 'Optional RC/TIN or student ID numbers can be added anytime inside the collapsible extra-details panel.',
   },
   3: {
-    start: 'Open your 100-word description with a measurable outcome: "[Entity/Project] delivers [Product/Lab] to [Target Group], cutting cost/loss by [X]%."',
-    continue: 'Continue by matching every line-item in your budget breakdown directly to your 12-month milestone timeline and revenue/impact metrics.',
+    start: 'Open your 50+ word story with a measurable outcome: "[Venture/Project] delivers [Product/Skill] to [Target Group], solving [Challenge]."',
+    continue: 'Mention how the grant award expands capacity or equips learners in clear, plain everyday language.',
   },
   4: {
-    start: 'Upload your clearest PDF/JPG certificates (CAC, TIN, Bank Statement, or School Enrolment) with readable stamps and matching names.',
-    continue: 'Adding optional 90-day customer counts and prior funding context builds stronger due-diligence confidence.',
+    start: 'Confirm your lead contact details and optionally attach any clear PDF/JPG certificate, ID, or school enrolment slip.',
+    continue: 'No worries if a document is not handy right now—skipping keeps it noted cleanly so you can upload later.',
   },
   5: {
-    start: 'Start your leadership summary with hands-on domain proof: "Led [X] installations/classes and managed [Y] team deliveries over [Z] years."',
-    continue: 'Name a credible legal signatory and state any skill gaps honestly alongside how grant capacity fills them.',
-  },
-  6: {
-    start: 'Review all 4 risk disclosures carefully; if answering YES to any item, summarize remediation steps factually in 2–3 clear sentences.',
-    continue: 'Confirm all three compliance and audit inspection consents to pass automated due diligence smoothly.',
-  },
-  7: {
-    start: 'Verify that your typed legal signature matches your Section 1 Full Legal Name and your corporate/school signatory authorization.',
-    continue: 'Once signed, move to Section 8 to draw your random Contestant # (1–200) inside the 15-minute payment instruction box.',
+    start: 'Verify your typed signature matches your Step 1 Full Name and review any skipped optional items before payment.',
+    continue: 'Once confirmed, advance to Step 6 to draw your random Contestant # (1–200) inside the 15-minute payment instruction box.',
   },
 };
 
@@ -513,6 +596,7 @@ export function ApplicantWorkspace({
   cycles,
   africanCountries,
   paymentConfig,
+  formRules,
   supportEmail,
   initialVerificationToken,
   eligibilitySeed,
@@ -530,13 +614,13 @@ export function ApplicantWorkspace({
   const [confirmingScId, setConfirmingScId] = useState<number | null>(null);
   const [refreshNotes, setRefreshNotes] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
   // Email Verification & Dashboard Avatar
   const [verificationToken, setVerificationToken] = useState(initialVerificationToken || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  // Referrals & 50-Nomination Federal Cohort Hub
+  // Referrals & 50-Nomination Cohort Hub
   const [referralSummary, setReferralSummary] = useState<ReferralSummary | null>(null);
   const [nomineeName, setNomineeName] = useState('');
   const [nomineeEmail, setNomineeEmail] = useState('');
@@ -558,8 +642,14 @@ export function ApplicantWorkspace({
   const referralSectionRef = useRef<HTMLElement | null>(null);
   const ledgerSectionRef = useRef<HTMLElement | null>(null);
 
-  // Congratulatory Post-Submission Banner
+  // Congratulatory Post-Submission & Payment-Wait Banner
   const [submittedCongratsApp, setSubmittedCongratsApp] = useState<ApplicationRecord | null>(null);
+  const [paymentWaitNotice, setPaymentWaitNotice] = useState<{
+    title: string;
+    message: string;
+    appId: number;
+    referralsRemaining: number;
+  } | null>(null);
 
   // Wizard State (8 sections + 20s Autosave)
   const openCycles = useMemo(() => cycles.filter((c) => c.status === 'OPEN'), [cycles]);
@@ -766,7 +856,7 @@ export function ApplicantWorkspace({
     } else if (targetSection === 'wizard') {
       wizardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (targetSection === 'payment') {
-      setActiveStep(8);
+      setActiveStep(6);
       wizardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (targetSection === 'referrals') {
       referralSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -889,7 +979,7 @@ export function ApplicantWorkspace({
         body: JSON.stringify({ token: tokenToUse }),
       });
       onUserUpdated({ ...user, emailVerified: true });
-      setFeedback({ type: 'ok', text: 'Email address verified via Official Programme Outbox link.' });
+      setFeedback({ type: 'ok', text: 'Email address verified via your Messages & Receipts link.' });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message });
     }
@@ -904,7 +994,7 @@ export function ApplicantWorkspace({
       if (res.verificationToken) setVerificationToken(res.verificationToken);
       setFeedback({
         type: 'ok',
-        text: 'A fresh email verification link has been sent to your Programme Outbox.',
+        text: 'A fresh email verification link has been sent to your Messages & Receipts drawer.',
       });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message });
@@ -941,25 +1031,47 @@ export function ApplicantWorkspace({
     }
   }
 
+  const minStoryWords = formRules?.minStoryWords ?? 50;
+
+  function markSkipped(label: string, advanceToStep?: number) {
+    setAnswers((prev) => {
+      const nextSkipped = prev.skippedItems.includes(label)
+        ? prev.skippedItems
+        : [...prev.skippedItems, label];
+      return { ...prev, skippedItems: nextSkipped };
+    });
+    setFeedback({ type: 'info', text: `Skipped "${label}" — saved to your Skipped Items list so you can revisit anytime.` });
+    if (advanceToStep) {
+      setActiveStep(advanceToStep);
+      if (!isLocked) {
+        saveDraftNow(true);
+      }
+    }
+  }
+
+  function clearSkipped(label: string) {
+    setAnswers((prev) => ({
+      ...prev,
+      skippedItems: prev.skippedItems.filter((item) => item !== label),
+    }));
+  }
+
   function validateStepForNext(step: number): string | null {
     if (isLocked) return null;
     if (step === 1) {
       if (!answers.acceptedTermsStep1) {
-        return 'Please accept the Terms, Conditions & Monthly Pool Policy in Section 1 before continuing.';
+        return 'Please accept the Terms, Conditions & Monthly Grant Rules in Step 1 before continuing.';
+      }
+      if (!answers.identity.pronoun) {
+        return 'Please choose how you wish to be called (He / Him, She / Her, or Rather not say).';
       }
       if (
         !answers.identity.fullName.trim() ||
-        !answers.identity.dob.trim() ||
-        !answers.identity.state.trim() ||
-        !answers.identity.city.trim() ||
+        !answers.identity.country.trim() ||
         !answers.identity.phone.trim() ||
-        !answers.identity.email.trim() ||
-        answers.identity.idNumber.trim().length < 5
+        !answers.identity.email.trim()
       ) {
-        return 'Complete all mandatory KYC identity fields (Full Name, DOB, State, City, Phone, Email, and Government ID >= 5 chars).';
-      }
-      if (answers.priorityCategory !== 'STANDARD' && answers.priorityStory.trim().length < 15) {
-        return 'Please provide your Priority Inclusion note (minimum 15 characters) explaining your priority window request.';
+        return 'Enter your Full Name, Country, Phone, and Email before continuing.';
       }
       if (answers.entryTier === 'TEAM') {
         const namedCount = answers.teamEntry.members
@@ -974,98 +1086,44 @@ export function ApplicantWorkspace({
       if (track === 'BUSINESS') {
         if (
           !answers.entity.legalName.trim() ||
-          !answers.entity.rcNumber.trim() ||
-          !answers.entity.tin.trim() ||
-          !answers.entity.registeredAddress.trim() ||
-          !answers.entity.operationalAddress.trim() ||
           !answers.entity.bankName.trim() ||
           !answers.entity.bankAccountName.trim() ||
-          answers.entity.bankAccountNumber.trim().length < 8 ||
-          !answers.entity.accountNameMatchesEntity
+          answers.entity.bankAccountNumber.trim().length < 6
         ) {
-          return 'Complete all mandatory Entity & Corporate Bank fields (account number >= 8 digits) and confirm corporate account match.';
+          return 'Complete your Venture Name and Payout Bank Account details (account number >= 6 digits).';
         }
       } else {
         if (
           !answers.schoolRegistration.institutionName.trim() ||
-          !answers.schoolRegistration.studentId.trim() ||
-          !answers.schoolRegistration.level.trim() ||
           !answers.schoolRegistration.course.trim()
         ) {
-          return 'Complete Institution Name, Student ID, Academic Level, and Course before advancing.';
+          return 'Complete your School / Institution Name and Course / Programme before advancing.';
         }
       }
     }
     if (step === 3) {
-      if (answers.projectTitle.trim().length < 5) {
-        return 'Enter a clear Proposal / Project Title (minimum 5 characters).';
+      if (answers.projectTitle.trim().length < 3) {
+        return 'Enter a clear Proposal / Project Title (minimum 3 characters).';
       }
       if (track === 'BUSINESS') {
-        if (countWords(answers.businessAsk.description100) < 15) {
-          return 'Business Description must be at least 15 words so reviewers can evaluate your model.';
-        }
-        if (answers.businessAsk.problemAndEvidence.trim().length < 20) {
-          return 'Problem & Supporting Evidence must be at least 20 characters.';
-        }
-        if (answers.businessAsk.differentiation.trim().length < 15) {
-          return 'Solution Differentiation must be at least 15 characters.';
-        }
-        if (
-          !answers.businessAsk.whatFundsUnlock.trim() ||
-          !answers.businessAsk.revenueModel.trim() ||
-          !answers.businessAsk.milestonePlan12Months.trim()
-        ) {
-          return 'Complete What the Funds Unlock, Revenue Model, and 12-Month Milestone Plan.';
-        }
-        if (answers.businessAsk.impactIndicators.some((x) => !x.trim())) {
-          return 'Provide all three Measurable Impact Indicators.';
+        if (countWords(answers.businessAsk.description100) < minStoryWords) {
+          return `Tell us about your business in at least ${minStoryWords} words before continuing.`;
         }
       } else {
-        if (
-          !answers.schoolRegistration.refereeName.trim() ||
-          !answers.schoolRegistration.refereeContact.trim() ||
-          countWords(answers.schoolRegistration.projectSummary) < 15
-        ) {
-          return 'Complete Academic Referee details and a School Project Summary of at least 15 words.';
+        if (countWords(answers.schoolRegistration.projectSummary) < minStoryWords) {
+          return `Describe your school project in at least ${minStoryWords} words before continuing.`;
         }
       }
     }
     if (step === 4) {
-      if ((currentApp?.documents?.length || 0) === 0) {
-        return 'Upload at least one required PDF or JPG supporting certificate/document before proceeding.';
+      if (!answers.team.founderName.trim() && !answers.identity.fullName.trim()) {
+        return 'Confirm a Lead Contact Name before advancing to review.';
       }
     }
     if (step === 5) {
-      if (
-        !answers.team.founderName.trim() ||
-        !answers.team.founderRole.trim() ||
-        countWords(answers.team.founderExperience100) < 10 ||
-        !answers.team.legalSignatory.trim()
-      ) {
-        return 'Complete Lead Founder Name, Role, Experience (>= 10 words), and Authorized Legal Signatory.';
-      }
-    }
-    if (step === 6) {
-      const discs = Object.values(answers.riskCompliance.disclosures);
-      if (discs.some((d) => d.answer === 'YES' && d.explanation.trim().length < 5)) {
-        return 'Disclosures marked YES require a clear factual explanation before proceeding.';
-      }
-      const c = answers.riskCompliance.consentChecks;
-      if (!c.auditInspection || !c.duplicateCheckConsent || !c.privacyCharterConsent) {
-        return 'Accept all three mandatory Risk & Integrity consent checks.';
-      }
-    }
-    if (step === 7) {
       const dec = answers.declarations;
-      if (
-        !dec.truthfulInformation ||
-        !dec.corporateAccountOnly ||
-        !dec.oneEntryPerCycle ||
-        !dec.postScreeningFeeRule ||
-        dec.typedSignature.trim().length < 3 ||
-        !dec.declarationDate.trim()
-      ) {
-        return 'Accept all four declarations, enter your Typed Legal Signature, and select the Declaration Date.';
+      if (!dec.truthfulInformation || dec.typedSignature.trim().length < 2) {
+        return 'Check the confirmation box and enter your Typed Signature to proceed to Payment.';
       }
     }
     return null;
@@ -1157,7 +1215,11 @@ export function ApplicantWorkspace({
     setFeedback(null);
     setSubmittingProof(true);
     try {
-      await apiFetch(`/api/applications/${appId}/submit-payment-proof`, {
+      const res = await apiFetch<{
+        waitBannerTitle?: string;
+        waitBannerMessage?: string;
+        referralsRemaining?: number;
+      }>(`/api/applications/${appId}/submit-payment-proof`, {
         method: 'POST',
         body: JSON.stringify({
           paymentRemark,
@@ -1165,12 +1227,33 @@ export function ApplicantWorkspace({
           ...(paymentReceiptFile || {}),
         }),
       });
+      playSubmissionChime();
+      const targetRef = referralSummary?.targetForAutoWin ?? slotDefaults.referralTarget;
+      const computedRemaining =
+        typeof res?.referralsRemaining === 'number'
+          ? res.referralsRemaining
+          : Math.max(0, targetRef - (referralSummary?.verifiedCount ?? 0));
+      setPaymentWaitNotice({
+        title:
+          res?.waitBannerTitle ||
+          formRules?.waitBannerTitle ||
+          'Payment Submitted — Please Wait While Your Payment Is Reviewed',
+        message:
+          res?.waitBannerMessage ||
+          formRules?.waitBannerMessage ||
+          'We heard your submission! Our team is confirming your transfer now. Meanwhile, share your referral code toward the 50-referral auto-spot promise or return to any optional items you skipped.',
+        appId,
+        referralsRemaining: computedRemaining,
+      });
       setFeedback({
         type: 'ok',
-        text: `Transfer remark & receipt submitted! Application APP-${appId} is Pending Payment Approval — once Administration confirms payment, it auto-submits & publishes across all devices.`,
+        text: `Transfer proof received for APP-${appId}! Please wait while your payment is reviewed — taking you to the Referral Hub below.`,
       });
       setPaymentReceiptFile(null);
       await loadOverview(false);
+      window.setTimeout(() => {
+        referralSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 350);
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message || 'Unable to submit payment proof.' });
     } finally {
@@ -1188,12 +1271,12 @@ export function ApplicantWorkspace({
       );
       setFeedback({
         type: 'ok',
-        text: `Monthly Reroll unlocked for APP-${res.application.id} (₦${(res.rerollPayment?.amount || feeDefaults.reroll).toLocaleString()} request logged). Second-resubmission winning tips are now active across Sections 1–7!`,
+        text: `Next-Month Re-Entry unlocked for APP-${res.application.id} (₦${(res.rerollPayment?.amount || feeDefaults.reroll).toLocaleString()} request logged). Step-by-step winning tips are now active across Steps 1–5!`,
       });
       setActiveStep(1);
       await loadOverview(false);
     } catch (err: any) {
-      setFeedback({ type: 'err', text: err.message || 'Unable to reroll application.' });
+      setFeedback({ type: 'err', text: err.message || 'Unable to activate next-month re-entry.' });
     } finally {
       setRerollingAppId(null);
     }
@@ -1333,7 +1416,7 @@ export function ApplicantWorkspace({
       setFeedback({
         type: 'ok',
         text: res.federalAutoWinUnlocked
-          ? `${referralTarget}-Referral Milestone Reached! You have unlocked 1 Guaranteed Federal Cohort Auto-Win Priority Spot.`
+          ? `${referralTarget}-Referral Milestone Reached! You have unlocked 1 Guaranteed Priority Spot.`
           : `Nomination logged cleanly! Active community referral count: ${res.verifiedCount} / ${referralTarget}.`,
       });
       const updated = await apiFetch<ReferralSummary>('/api/referrals/my');
@@ -1357,7 +1440,7 @@ export function ApplicantWorkspace({
       });
       setFeedback({
         type: 'ok',
-        text: 'Institutional settlement bank account & expected grant details updated cleanly.',
+        text: 'Payout bank account & expected grant details updated cleanly.',
       });
       setEditingBankAppId(null);
       await loadOverview();
@@ -1368,7 +1451,7 @@ export function ApplicantWorkspace({
     }
   }
 
-  // Direct Treasury Clearing Settlement (STRICTLY ONLY for PASSED_SCREENING)
+  // Direct Payment Settlement (STRICTLY ONLY for PASSED_SCREENING)
   async function handleDirectSettlement(
     applicationId: number,
     scenario: 'EXACT' | 'UNDERPAY' | 'OVERPAY',
@@ -1389,7 +1472,7 @@ export function ApplicantWorkspace({
       if (res.outcome === 'PAID') {
         setFeedback({
           type: 'ok',
-          text: `Assessment fee settled via direct clearing! Receipt ${res.payment.receiptNumber} issued to your Outbox.`,
+          text: `Payment confirmed! Official Receipt ${res.payment.receiptNumber} has been delivered to your Messages & Receipts.`,
         });
       } else {
         setFeedback({
@@ -1431,7 +1514,7 @@ export function ApplicantWorkspace({
 
       setFeedback({
         type: 'ok',
-        text: `Free second-chance re-entry confirmed! Application APP-${res.application.id} has been pre-filled with your previous answers and documents (Fee Status: PAID). Refresh any documents in Section 4 before submitting.`,
+        text: `Free second-chance re-entry confirmed! Application APP-${res.application.id} has been pre-filled with your previous answers and documents (Fee Status: PAID). Refresh any optional documents in Step 4 before submitting.`,
       });
       setSelectedCycleId(res.application.cycleId);
       setTrack(res.application.track);
@@ -1445,17 +1528,18 @@ export function ApplicantWorkspace({
   }
 
   function jumpToSection(step: number, skipValidation = false) {
-    if (step > activeStep && !skipValidation && !isLocked) {
+    const clampedStep = Math.max(1, Math.min(6, step));
+    if (clampedStep > activeStep && !skipValidation && !isLocked) {
       const errMsg = validateStepForNext(activeStep);
       if (errMsg) {
         setFeedback({ type: 'err', text: errMsg });
         return;
       }
-      if (step - activeStep > 1) {
-        for (let s = activeStep; s < step; s += 1) {
+      if (clampedStep - activeStep > 1) {
+        for (let s = activeStep; s < clampedStep; s += 1) {
           const earlierErr = validateStepForNext(s);
           if (earlierErr) {
-            setFeedback({ type: 'err', text: `Section ${s}: ${earlierErr}` });
+            setFeedback({ type: 'err', text: `Step ${s}: ${earlierErr}` });
             setActiveStep(s);
             return;
           }
@@ -1463,7 +1547,7 @@ export function ApplicantWorkspace({
       }
     }
     setFeedback(null);
-    setActiveStep(step);
+    setActiveStep(clampedStep);
     if (!isLocked) {
       saveDraftNow(true);
     }
@@ -1481,27 +1565,23 @@ export function ApplicantWorkspace({
   const sectionLabels =
     track === 'BUSINESS'
       ? [
-          '1. Identity & Eligibility',
-          '2. Entity & Registration',
-          '3. Business & The Ask',
-          '4. Traction & Evidence',
-          '5. Team',
-          '6. Risk & Integrity',
-          '7. Declarations',
-          '8. Review & Submit',
+          '1. About You & Tier',
+          '2. Venture & Payout Bank',
+          '3. Title & 50-Word Story',
+          '4. Lead Contact & Files',
+          '5. Confirm & Quick Review',
+          '6. Payment & Submit',
         ]
       : [
-          '1. Identity & Eligibility',
-          '2. Institution & Enrolment',
-          '3. School Project & Budget',
-          '4. Evidence & Uploads',
-          '5. Team & Referee Signatory',
-          '6. Risk & Integrity',
-          '7. Declarations',
-          '8. Review & Submit',
+          '1. About You & Tier',
+          '2. School & Programme',
+          '3. Title & 50-Word Story',
+          '4. Lead Contact & Files',
+          '5. Confirm & Quick Review',
+          '6. Payment & Submit',
         ];
 
-  const liveProgressPercent = currentApp?.completenessScore ?? Math.round((activeStep / 8) * 100);
+  const liveProgressPercent = currentApp?.completenessScore ?? Math.round((activeStep / 6) * 100);
   const docsList = currentApp?.documents || [];
 
   const passedScreeningApps = applications.filter(
@@ -1526,6 +1606,7 @@ export function ApplicantWorkspace({
     answers.teamEntry.scopeMode
   );
   const referralTarget = referralSummary?.targetForAutoWin ?? slotDefaults.referralTarget;
+  const referralsRemaining = Math.max(0, referralTarget - (referralSummary?.verifiedCount ?? 0));
 
   return (
     <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-6 overflow-x-hidden">
@@ -1535,10 +1616,10 @@ export function ApplicantWorkspace({
           <div className="relative group shrink-0">
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-emerald-950/15 dark:border-white/20 bg-emerald-950/10 dark:bg-white/10 flex items-center justify-center">
               {user.avatarUrl ? (
-                <img
+                <ResilientImage
                   src={user.avatarUrl}
                   alt={answers.identity.fullName || user.email}
-                  referrerPolicy="no-referrer"
+                  fallbackLabel={answers.identity.fullName || user.email}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -1562,15 +1643,15 @@ export function ApplicantWorkspace({
           </div>
           <div>
             <div className="text-xs font-mono uppercase tracking-widest text-[#92400E] dark:text-amber-300 font-semibold">
-              Applicant Workspace · Monthly Cohort {monthlyCohort?.claimedSlots ?? 0}/{monthlyCohort?.maxContestants ?? slotDefaults.maxContestants}
+              Applicant Workspace · Monthly Spots {monthlyCohort?.claimedSlots ?? 0}/{monthlyCohort?.maxContestants ?? slotDefaults.maxContestants}
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#0D1B17] dark:text-white mt-0.5">
-              KYC, 8-Section Application &amp; 15-Min Settlement
+              5-Step Grant Application &amp; 15-Min Payment Box
             </h1>
             <p className="text-xs text-[#2F4942] dark:text-stone-300 mt-1">
               {entities.length > 0
-                ? `Linked Registered Entity: ${entities[0].legalName} (${entities[0].rcNumber})`
-                : 'Gmail verified login + KYC -> Complete Sections 1–7 -> 15-Min Payment Box -> Auto-Publish on approval.'}
+                ? `Linked Venture: ${entities[0].legalName}`
+                : 'Email verification -> Complete 5 quick steps -> Step 6 15-Min Payment Box -> Auto-Publish on approval.'}
             </p>
           </div>
         </div>
@@ -1583,7 +1664,7 @@ export function ApplicantWorkspace({
             onClick={onOpenOutbox}
             className="btn-secondary text-xs"
           >
-            Open Programme Outbox
+            Messages &amp; Receipts
           </button>
         </div>
       </div>
@@ -1598,22 +1679,22 @@ export function ApplicantWorkspace({
             {!user.emailVerified
               ? 'Verify your Gmail / Email link first using the box below.'
               : currentApp?.status === 'PAYMENT_PENDING'
-                ? 'Your transfer proof is submitted—wait for Treasury confirmation to auto-publish.'
-                : activeStep < 8
-                  ? `Complete Section ${activeStep} (${sectionLabels[activeStep - 1]}) and save your draft toward Section 8.`
+                ? 'Your transfer proof is under review—share referrals below while you wait.'
+                : activeStep < 6
+                  ? `Complete Step ${activeStep} (${sectionLabels[activeStep - 1]}) toward Step 6 Payment.`
                   : 'Draw your random contestant slot (1–200), transfer inside 15 minutes, and upload your receipt proof.'}
           </span>
         </div>
         <button
           type="button"
-          onClick={() => jumpToSection(activeStep < 8 ? activeStep : 8)}
+          onClick={() => jumpToSection(activeStep < 6 ? activeStep : 6)}
           className="btn-secondary !min-h-8 !py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
         >
-          Jump to Section {activeStep} →
+          Jump to Step {activeStep} →
         </button>
       </div>
 
-      {/* Streamlined 4-Card KPI Row (Zero SMS OTP) */}
+      {/* Streamlined 4-Card KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bento-glass rounded-2xl p-4 flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[#0D1B17] dark:text-stone-200">01. Gmail / Email</span>
@@ -1624,11 +1705,11 @@ export function ApplicantWorkspace({
                 : 'text-[#92400E] dark:text-amber-300'
             }`}
           >
-            {user.emailVerified ? 'VERIFIED' : 'PENDING'}
+            {user.emailVerified ? 'Verified' : 'Pending'}
           </span>
         </div>
         <div className="bento-glass rounded-2xl p-4 flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#0D1B17] dark:text-stone-200">02. Contestant Pool</span>
+          <span className="text-xs font-medium text-[#0D1B17] dark:text-stone-200">02. Monthly Spots</span>
           <span className="text-xs font-mono font-semibold text-[#0B5335] dark:text-emerald-300 tabular-nums">
             {currentApp?.contestantNumber
               ? `#${String(currentApp.contestantNumber).padStart(3, '0')}`
@@ -1637,8 +1718,8 @@ export function ApplicantWorkspace({
         </div>
         <div className="bento-glass rounded-2xl p-4 flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[#0D1B17] dark:text-stone-200">03. Entry Tier</span>
-          <span className="text-xs font-mono font-semibold text-[#0D1B17] dark:text-white">
-            {answers.entryTier} · {track}
+          <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+            {formatEntryTier(answers.entryTier)}
           </span>
         </div>
         <div className="bento-glass-emerald rounded-2xl p-4 flex items-center justify-between gap-2 text-white">
@@ -1649,20 +1730,9 @@ export function ApplicantWorkspace({
         </div>
       </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className={`px-4 py-3 text-xs rounded-2xl border backdrop-blur-md ${
-            feedback.type === 'ok'
-              ? 'bg-emerald-500/10 border-emerald-600/40 text-[#0B5335] dark:text-emerald-200'
-              : 'bg-red-500/10 border-red-500/40 text-red-900 dark:text-red-200'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <FeedbackToast feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      {/* PRIORITY GATE: Gmail / Email Verification Only (SMS OTP Removed) */}
+      {/* PRIORITY GATE: Gmail / Email Verification Only */}
       {!user.emailVerified && (
         <div className="bento-glass rounded-3xl p-6 border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -1673,7 +1743,7 @@ export function ApplicantWorkspace({
               Confirm your Gmail / Email link before unlocking final payment &amp; submission
             </h2>
             <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-              SMS OTP has been skipped to streamline your path. Verify once via our Programme Outbox link below and proceed directly to KYC.
+              Verify once via your Messages &amp; Receipts link and proceed straight through Steps 1–5.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1719,7 +1789,7 @@ export function ApplicantWorkspace({
                     Application Submitted · Confirmation Sent to Administration
                   </div>
                   <span className="text-xs font-mono text-emerald-200">
-                    APP-{targetApp.id} · Payout Status: {targetApp.payoutStatus || 'PROCESSING'}
+                    APP-{targetApp.id} · Payout: {formatPayoutStage(targetApp.payoutStatus || 'PROCESSING')}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -1828,7 +1898,7 @@ export function ApplicantWorkspace({
                       <ul className="space-y-1 text-[#2F4942] dark:text-stone-300">
                         {prevDocs.map((d) => (
                           <li key={d.id} className="font-mono text-[11px] truncate">
-                            {d.type} — {d.fileName || d.fileUrl}
+                            {formatDocType(d.type)} — {d.fileName || d.fileUrl}
                           </li>
                         ))}
                       </ul>
@@ -1956,7 +2026,7 @@ export function ApplicantWorkspace({
                       </div>
                       {appItem.assignedPaymentMethod && (
                         <span className="text-xs font-mono text-amber-300">
-                          Admin Assigned Method: {appItem.assignedPaymentMethod}
+                          Recommended Method: {formatMethodLabel(appItem.assignedPaymentMethod)}
                         </span>
                       )}
                     </div>
@@ -2007,11 +2077,11 @@ export function ApplicantWorkspace({
                   </div>
                 )}
 
-                {/* Assigned Rotating Security Treasury Account Details */}
+                {/* Assigned Payment Account Details */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bento-glass-subtle rounded-2xl p-4">
                   <div>
                     <div className="text-xs text-[#2F4942] dark:text-stone-300">
-                      Clearing Bank &amp; Desk
+                      Designated Bank &amp; Desk
                     </div>
                     <div className="text-sm font-semibold text-[#0D1B17] dark:text-white mt-0.5">
                       {bankName}
@@ -2022,16 +2092,11 @@ export function ApplicantWorkspace({
                   </div>
                   <div>
                     <div className="text-xs text-[#2F4942] dark:text-stone-300">
-                      Rotated Treasury Account
+                      Designated Account Number
                     </div>
                     <div className="font-mono text-lg font-bold text-[#0B5335] dark:text-emerald-300 tabular-nums mt-0.5">
                       {virtualAcct}
                     </div>
-                    {matchedCorridor?.swiftOrRouting && (
-                      <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-300 mt-0.5">
-                        {matchedCorridor.swiftOrRouting}
-                      </div>
-                    )}
                   </div>
                   <div>
                     <div className="text-xs text-[#2F4942] dark:text-stone-300">
@@ -2040,19 +2105,13 @@ export function ApplicantWorkspace({
                     <div className="text-sm font-semibold text-[#0D1B17] dark:text-white mt-0.5">
                       {beneficiaryName}
                     </div>
-                    <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-300 mt-0.5">
-                      {foundationInfo.rcNumber}
-                    </div>
                   </div>
                   <div>
                     <div className="text-xs text-[#2F4942] dark:text-stone-300">
-                      Exact Assessment Fee
+                      Exact Entry Fee
                     </div>
                     <div className="font-mono text-lg font-bold text-[#92400E] dark:text-amber-300 tabular-nums mt-0.5">
                       {feeCurr} {exactFee.toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-[#2F4942] dark:text-stone-300 mt-0.5">
-                      Rotation Policy: {clearingConfig.rotationMode.replace(/_/g, ' ')}
                     </div>
                   </div>
                 </div>
@@ -2063,15 +2122,15 @@ export function ApplicantWorkspace({
                     <RefreshCw className="w-4 h-4 text-[#0B5335] dark:text-emerald-300 shrink-0 mt-0.5" />
                     <span>
                       {activeMethod?.instructions ||
-                        'Transfer the exact assessment fee from your registered corporate or school bank account.'}
+                        'Transfer the exact assessment fee from your registered bank account.'}
                     </span>
                   </div>
                   <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                    {clearingConfig.rotationNotice} {clearingConfig.securityPolicyNote}
+                    {clearingConfig.securityPolicyNote}
                   </p>
                   {appItem.paymentStatus !== 'UNPAID' && (
                     <div className="text-xs font-mono font-semibold text-[#92400E] dark:text-amber-300">
-                      Current Payment State: {appItem.paymentStatus}
+                      Payment Status: {formatPayStatus(appItem.paymentStatus)}
                     </div>
                   )}
                   <details className="text-xs text-[#2F4942] dark:text-stone-300 pt-1">
@@ -2104,12 +2163,12 @@ export function ApplicantWorkspace({
         </section>
       )}
 
-      {/* 8-Section Application Form with 20s Autosave, Progress Bar & Save-and-Resume */}
+      {/* 5-Step + Step 6 Payment Application Form with 20s Autosave */}
       <section ref={wizardSectionRef} className="bento-glass rounded-3xl p-6 sm:p-7 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-emerald-950/15 dark:border-white/10 pb-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#2F4942] dark:text-stone-300">
-              <span>CYCLE APPLICATION WIZARD</span>
+              <span>5-STEP GRANT APPLICATION + PAYMENT</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#0B5335] dark:text-emerald-300 font-semibold">
                 {currentApp ? `APP-${currentApp.id} (${currentApp.status})` : 'NEW DRAFT'}
@@ -2122,7 +2181,7 @@ export function ApplicantWorkspace({
               )}
             </div>
             <h2 className="font-serif text-2xl font-semibold text-[#0D1B17] dark:text-white">
-              Eight-Section Grant Application Form
+              Streamlined Grant Application Form
             </h2>
           </div>
 
@@ -2137,7 +2196,7 @@ export function ApplicantWorkspace({
                   .filter((c) => c.status !== 'AWARDED')
                   .map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.status})
+                      {c.name} ({c.status === 'OPEN' ? 'Open' : c.status === 'CLOSED' ? 'Closed' : c.status})
                     </option>
                   ))}
               </select>
@@ -2172,11 +2231,11 @@ export function ApplicantWorkspace({
           </div>
         </div>
 
-        {/* Progress Bar & 8-Step Navigation */}
+        {/* Progress Bar & 6-Step Navigation (Steps 1-5 Form + Step 6 Payment) */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-[#0D1B17] dark:text-white">
-              Section {activeStep} of 8 — {sectionLabels[activeStep - 1]}
+              Step {activeStep} of 6 — {sectionLabels[activeStep - 1]}
             </span>
             <span className="font-mono font-semibold text-[#0B5335] dark:text-emerald-300 tabular-nums">
               {liveProgressPercent}% completeness
@@ -2188,7 +2247,7 @@ export function ApplicantWorkspace({
               style={{ width: `${Math.max(12, liveProgressPercent)}%` }}
             />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {sectionLabels.map((label, idx) => {
               const stepNum = idx + 1;
               return (
@@ -2225,15 +2284,15 @@ export function ApplicantWorkspace({
           <div className="rounded-2xl border border-[#92400E]/50 bg-amber-500/10 px-4 py-3 text-xs text-[#0D1B17] dark:text-amber-100 flex items-center gap-2">
             <Lock className="w-4 h-4 text-[#92400E] dark:text-amber-300 shrink-0" />
             <span>
-              This {track} application is locked in status{' '}
-              <strong className="font-mono">{currentApp?.status}</strong>. You may inspect every
+              This {track === 'SCHOOL' ? 'School' : 'Business'} application is currently in{' '}
+              <strong className="font-mono">{formatAppStatus(currentApp?.status)}</strong> status. You may inspect every
               submitted section below.
             </span>
           </div>
         )}
 
         {/* Resubmission-Only Winning Probability Tips (Shown strictly on resubmission >= 1) */}
-        {isResubmission && activeStep <= 7 && RESUBMISSION_TIPS[activeStep] && (
+        {isResubmission && activeStep <= 5 && RESUBMISSION_TIPS[activeStep] && (
           <div className="rounded-2xl border border-emerald-600/35 bg-emerald-500/10 p-4 space-y-1.5 text-xs">
             <div className="flex items-center gap-2 font-mono font-semibold text-[#0B5335] dark:text-emerald-300 uppercase tracking-wider">
               <Lightbulb className="w-4 h-4 shrink-0" />
@@ -2263,7 +2322,7 @@ export function ApplicantWorkspace({
                   </h3>
                 </div>
                 <span className="text-[11px] font-mono text-[#0B5335] dark:text-emerald-300">
-                  Monthly Pool: {monthlyCohort?.claimedSlots ?? 0}/{monthlyCohort?.maxContestants ?? slotDefaults.maxContestants} Claimed
+                  Spots Claimed: {monthlyCohort?.claimedSlots ?? 0}/{monthlyCohort?.maxContestants ?? slotDefaults.maxContestants}
                 </span>
               </div>
 
@@ -2386,8 +2445,8 @@ export function ApplicantWorkspace({
                         className={inputClass}
                       >
                         <option value="PER_MEMBER_STEP">Per-Member Step Scaling (Recommended)</option>
-                        <option value="SHARED_POOL">Shared Co-Op Pool (2.5x Base)</option>
-                        <option value="REGIONAL_SCALE">Regional Multi-Site Scale</option>
+                        <option value="SHARED_POOL">Shared Team Grant (Fixed ₦20M)</option>
+                        <option value="REGIONAL_SCALE">Multi-Site Regional Scale</option>
                       </select>
                     </div>
                     <div className="flex flex-col justify-center bento-glass-emerald rounded-xl px-3.5 py-2.5 text-white">
@@ -2455,163 +2514,191 @@ export function ApplicantWorkspace({
               )}
 
               <p className="text-[11px] text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                <strong>Why this one-time commitment?</strong> Capping each cycle at 200 serious contestants keeps spam out and underwrites independent verification. 50 winners monthly (announced on the 25th, disbursed 25th–31st) receive ₦5,000,000+ grants, a full refund of their ₦5,000/₦20,000 entry fee, and a 1-week entrepreneurship tour. Unselected contestants can reroll next month for ₦{feeDefaults.reroll.toLocaleString()}.
+                <strong>Why this one-time commitment?</strong> Capping each month at 200 serious applicants keeps spam out and underwrites independent verification. 50 winners monthly (announced on the 25th, paid 25th–31st) receive ₦5,000,000+ grants, a full refund of their ₦5,000/₦20,000 entry fee, and a 1-week entrepreneurship tour. Unselected applicants can re-enter next month for ₦{feeDefaults.reroll.toLocaleString()}.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium mb-1">Full Legal Name *</label>
-              <input
-                disabled={isLocked}
-                value={answers.identity.fullName}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    identity: { ...p.identity, fullName: e.target.value },
-                  }))
-                }
-                placeholder="Amina Adeyemi"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Date of Birth *</label>
-              <input
-                disabled={isLocked}
-                type="date"
-                value={answers.identity.dob}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, dob: e.target.value } }))
-                }
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Nationality (54 AU States) *</label>
-              <select
-                disabled={isLocked}
-                value={answers.identity.nationality}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    identity: { ...p.identity, nationality: e.target.value },
-                  }))
-                }
-                className={inputClass}
-              >
-                {africanCountries.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Country of Residence *</label>
-              <select
-                disabled={isLocked}
-                value={answers.identity.country}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    identity: { ...p.identity, country: e.target.value },
-                  }))
-                }
-                className={inputClass}
-              >
-                {africanCountries.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">State / Province *</label>
-              <input
-                disabled={isLocked}
-                value={answers.identity.state}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, state: e.target.value } }))
-                }
-                placeholder="Lagos"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">City *</label>
-              <input
-                disabled={isLocked}
-                value={answers.identity.city}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, city: e.target.value } }))
-                }
-                placeholder="Ikeja"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Phone Number *</label>
-              <input
-                disabled={isLocked}
-                value={answers.identity.phone}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, phone: e.target.value } }))
-                }
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Email Address *</label>
-              <input
-                disabled={isLocked}
-                type="email"
-                value={answers.identity.email}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, email: e.target.value } }))
-                }
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Government ID Type *</label>
-              <select
-                disabled={isLocked}
-                value={answers.identity.idType}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, identity: { ...p.identity, idType: e.target.value } }))
-                }
-                className={inputClass}
-              >
-                <option value="NIN">National ID (NIN / Huduma / Ghana Card)</option>
-                <option value="PASSPORT">ECOWAS / AU Passport</option>
-                <option value="DRIVERS_LICENSE">Driver&apos;s License</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Government ID Number *</label>
-              <input
-                disabled={isLocked}
-                value={answers.identity.idNumber}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    identity: { ...p.identity, idNumber: e.target.value },
-                  }))
-                }
-                placeholder="NIN-8492019283"
-                className={inputMonoClass}
-              />
-            </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Applicant Type</label>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">Full Name *</label>
                 <input
-                  readOnly
-                  value={track}
-                  className="glass-input w-full px-3 py-2 text-sm font-mono rounded-xl opacity-80"
+                  disabled={isLocked}
+                  value={answers.identity.fullName}
+                  onChange={(e) =>
+                    setAnswers((p) => ({
+                      ...p,
+                      identity: { ...p.identity, fullName: e.target.value },
+                    }))
+                  }
+                  placeholder="Amina Adeyemi"
+                  className={inputClass}
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  How do you wish to be called? *
+                </label>
+                <select
+                  disabled={isLocked}
+                  value={answers.identity.pronoun}
+                  onChange={(e) =>
+                    setAnswers((p) => ({
+                      ...p,
+                      identity: {
+                        ...p.identity,
+                        pronoun: e.target.value as 'He / Him' | 'She / Her' | 'Rather not say' | '',
+                      },
+                    }))
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Select preference...</option>
+                  <option value="He / Him">He / Him</option>
+                  <option value="She / Her">She / Her</option>
+                  <option value="Rather not say">Rather not say</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Country of Residence *</label>
+                <select
+                  disabled={isLocked}
+                  value={answers.identity.country}
+                  onChange={(e) =>
+                    setAnswers((p) => ({
+                      ...p,
+                      identity: { ...p.identity, country: e.target.value },
+                    }))
+                  }
+                  className={inputClass}
+                >
+                  {africanCountries.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Phone Number *</label>
+                <input
+                  disabled={isLocked}
+                  value={answers.identity.phone}
+                  onChange={(e) =>
+                    setAnswers((p) => ({ ...p, identity: { ...p.identity, phone: e.target.value } }))
+                  }
+                  className={inputMonoClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Email Address *</label>
+                <input
+                  disabled={isLocked}
+                  type="email"
+                  value={answers.identity.email}
+                  onChange={(e) =>
+                    setAnswers((p) => ({ ...p, identity: { ...p.identity, email: e.target.value } }))
+                  }
+                  className={inputClass}
+                />
+              </div>
+
+              {/* Optional Personal / ID Details Collapsible */}
+              <details className="sm:col-span-2 lg:col-span-3 bento-glass-subtle rounded-2xl p-4 space-y-3">
+                <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                  <span>Optional Extra Personal &amp; ID Details (Nationality, DOB, City, ID Number)</span>
+                  <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                    Optional — Expand only if you want to add these now
+                  </span>
+                </summary>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Date of Birth</label>
+                    <input
+                      disabled={isLocked}
+                      type="date"
+                      value={answers.identity.dob}
+                      onChange={(e) =>
+                        setAnswers((p) => ({ ...p, identity: { ...p.identity, dob: e.target.value } }))
+                      }
+                      className={inputMonoClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Nationality</label>
+                    <select
+                      disabled={isLocked}
+                      value={answers.identity.nationality}
+                      onChange={(e) =>
+                        setAnswers((p) => ({
+                          ...p,
+                          identity: { ...p.identity, nationality: e.target.value },
+                        }))
+                      }
+                      className={inputClass}
+                    >
+                      {africanCountries.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">State / Province</label>
+                    <input
+                      disabled={isLocked}
+                      value={answers.identity.state}
+                      onChange={(e) =>
+                        setAnswers((p) => ({ ...p, identity: { ...p.identity, state: e.target.value } }))
+                      }
+                      placeholder="Optional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">City</label>
+                    <input
+                      disabled={isLocked}
+                      value={answers.identity.city}
+                      onChange={(e) =>
+                        setAnswers((p) => ({ ...p, identity: { ...p.identity, city: e.target.value } }))
+                      }
+                      placeholder="Optional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">ID Type (Optional)</label>
+                    <select
+                      disabled={isLocked}
+                      value={answers.identity.idType}
+                      onChange={(e) =>
+                        setAnswers((p) => ({ ...p, identity: { ...p.identity, idType: e.target.value } }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="NIN">National ID (NIN / Huduma / Ghana Card)</option>
+                      <option value="PASSPORT">ECOWAS / AU Passport</option>
+                      <option value="DRIVERS_LICENSE">Driver&apos;s License</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">ID Number (Optional)</label>
+                    <input
+                      disabled={isLocked}
+                      value={answers.identity.idNumber}
+                      onChange={(e) =>
+                        setAnswers((p) => ({
+                          ...p,
+                          identity: { ...p.identity, idNumber: e.target.value },
+                        }))
+                      }
+                      placeholder="Optional"
+                      className={inputMonoClass}
+                    />
+                  </div>
+                </div>
+              </details>
 
               {/* Priority Inclusion Category & Story */}
               <div className="sm:col-span-2 lg:col-span-3 bento-glass-subtle rounded-2xl p-4 space-y-3 border border-[#0B5335]/25">
@@ -2673,7 +2760,7 @@ export function ApplicantWorkspace({
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-xs font-medium mb-1">
-                      Personal Story &amp; Community Resilience Note
+                      Personal Story &amp; Community Note (Optional)
                     </label>
                     <textarea
                       disabled={isLocked}
@@ -2682,7 +2769,7 @@ export function ApplicantWorkspace({
                       onChange={(e) =>
                         setAnswers((p) => ({ ...p, priorityStory: e.target.value }))
                       }
-                      placeholder="Share your lived journey, dependents supported, or community challenge this grant will transform..."
+                      placeholder="Optional note on your journey or family/community need..."
                       className={inputClass}
                     />
                   </div>
@@ -2700,183 +2787,197 @@ export function ApplicantWorkspace({
                   className="mt-0.5 accent-amber-400"
                 />
                 <span className="text-xs sm:text-sm text-emerald-50 leading-relaxed">
-                  <strong className="text-amber-300">Mandatory Prerequisite — Terms &amp; Monthly Cycle Rules:</strong> I accept the Foundation Terms &amp; Conditions, confirm my KYC &amp; Priority details are truthful, understand registration closes on the 21st (or 200/200 slots), and agree to complete transfer inside the 15-minute payment instruction box before final approval &amp; publication.
+                  <strong className="text-amber-300">Confirm Terms &amp; Monthly Grant Rules:</strong> I accept the Foundation Terms &amp; Conditions, understand registration closes on the 21st (or 200/200 spots), and agree to complete transfer inside the 15-minute payment instruction box in Step 6.
                 </span>
               </label>
             </div>
           </div>
         )}
 
-        {/* SECTION 2: BUSINESS ENTITY & REGISTRATION (OR SCHOOL REGISTRATION) */}
+        {/* STEP 2: VENTURE & PAYOUT BANK (OR SCHOOL REGISTRATION) */}
         {activeStep === 2 && track === 'BUSINESS' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium mb-1">Registered Legal Entity Name *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.legalName}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, entity: { ...p.entity, legalName: e.target.value } }))
-                }
-                placeholder="Zuri Solar Systems Ltd"
-                className={inputClass}
-              />
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">Business / Venture Name *</label>
+                <input
+                  disabled={isLocked}
+                  value={answers.entity.legalName}
+                  onChange={(e) => {
+                    clearSkipped('Optional Registration Numbers');
+                    setAnswers((p) => ({ ...p, entity: { ...p.entity, legalName: e.target.value } }));
+                  }}
+                  placeholder="Zuri Solar Systems"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Payout Bank Name *</label>
+                <input
+                  disabled={isLocked}
+                  value={answers.entity.bankName}
+                  onChange={(e) =>
+                    setAnswers((p) => ({ ...p, entity: { ...p.entity, bankName: e.target.value } }))
+                  }
+                  placeholder="Zenith Bank Plc"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Payout Account Number *</label>
+                <input
+                  disabled={isLocked}
+                  value={answers.entity.bankAccountNumber}
+                  onChange={(e) =>
+                    setAnswers((p) => ({
+                      ...p,
+                      entity: { ...p.entity, bankAccountNumber: e.target.value },
+                    }))
+                  }
+                  placeholder="1019283746"
+                  className={inputMonoClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">
+                  Account Holder / Business Name *
+                </label>
+                <input
+                  disabled={isLocked}
+                  value={answers.entity.bankAccountName}
+                  onChange={(e) =>
+                    setAnswers((p) => ({
+                      ...p,
+                      entity: { ...p.entity, bankAccountName: e.target.value },
+                    }))
+                  }
+                  placeholder="Zuri Solar Systems or Founder Name"
+                  className={inputClass}
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">RC Number *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.rcNumber}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, entity: { ...p.entity, rcNumber: e.target.value } }))
-                }
-                placeholder="RC-1920442"
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                SMEDAN / MSME Number <span className="text-[#2F4942] dark:text-stone-400">(Optional — Suggested)</span>
-              </label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.smedanNumber}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, smedanNumber: e.target.value },
-                  }))
-                }
-                placeholder="SUIN-490211"
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Tax Identification Number (TIN) *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.tin}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, entity: { ...p.entity, tin: e.target.value } }))
-                }
-                placeholder="TIN-20394811-0001"
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Registration Date *</label>
-              <input
-                disabled={isLocked}
-                type="date"
-                value={answers.entity.registrationDate}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, registrationDate: e.target.value },
-                  }))
-                }
-                className={inputMonoClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Registered Office Address *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.registeredAddress}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, registeredAddress: e.target.value },
-                  }))
-                }
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Operational Address *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.operationalAddress}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, operationalAddress: e.target.value },
-                  }))
-                }
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Corporate Bank Name *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.bankName}
-                onChange={(e) =>
-                  setAnswers((p) => ({ ...p, entity: { ...p.entity, bankName: e.target.value } }))
-                }
-                placeholder="Zenith Bank Plc"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Corporate Account Number *</label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.bankAccountNumber}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, bankAccountNumber: e.target.value },
-                  }))
-                }
-                placeholder="1019283746"
-                className={inputMonoClass}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium mb-1">
-                Corporate Account Name (No personal accounts permitted) *
-              </label>
-              <input
-                disabled={isLocked}
-                value={answers.entity.bankAccountName}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, bankAccountName: e.target.value },
-                  }))
-                }
-                placeholder="Zuri Solar Systems Ltd"
-                className={inputClass}
-              />
-            </div>
-            <label className="sm:col-span-2 flex items-start gap-3 bento-glass-subtle rounded-2xl p-4 cursor-pointer">
-              <input
-                disabled={isLocked}
-                type="checkbox"
-                checked={answers.entity.accountNameMatchesEntity}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    entity: { ...p.entity, accountNameMatchesEntity: e.target.checked },
-                  }))
-                }
-                className="mt-0.5 accent-[#0B5335]"
-              />
-              <span className="text-xs text-[#0D1B17] dark:text-stone-200">
-                I confirm the bank account name matches the registered legal entity name above and
-                is not a personal bank account.
-              </span>
-            </label>
+
+            <details className="bento-glass-subtle rounded-2xl p-4 space-y-3">
+              <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                <span>Optional Registration Numbers &amp; Addresses (RC, TIN, SMEDAN)</span>
+                <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                  Optional — Expand or skip
+                </span>
+              </summary>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div>
+                  <label className="block text-xs font-medium mb-1">RC Number (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.entity.rcNumber}
+                    onChange={(e) => {
+                      clearSkipped('Optional Registration Numbers');
+                      setAnswers((p) => ({ ...p, entity: { ...p.entity, rcNumber: e.target.value } }));
+                    }}
+                    placeholder="Optional"
+                    className={inputMonoClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">SMEDAN / MSME Number (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.entity.smedanNumber}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        entity: { ...p.entity, smedanNumber: e.target.value },
+                      }))
+                    }
+                    placeholder="Optional"
+                    className={inputMonoClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Tax ID / TIN (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.entity.tin}
+                    onChange={(e) =>
+                      setAnswers((p) => ({ ...p, entity: { ...p.entity, tin: e.target.value } }))
+                    }
+                    placeholder="Optional"
+                    className={inputMonoClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Start / Registration Date</label>
+                  <input
+                    disabled={isLocked}
+                    type="date"
+                    value={answers.entity.registrationDate}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        entity: { ...p.entity, registrationDate: e.target.value },
+                      }))
+                    }
+                    className={inputMonoClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Registered Address (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.entity.registeredAddress}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        entity: { ...p.entity, registeredAddress: e.target.value },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Operational Address (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.entity.operationalAddress}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        entity: { ...p.entity, operationalAddress: e.target.value },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </details>
+
+            {!isLocked && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const err = validateStepForNext(2);
+                    if (err) {
+                      setFeedback({ type: 'err', text: err });
+                      return;
+                    }
+                    markSkipped('Optional Registration Numbers', 3);
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Skip Optional Registration Numbers &amp; Continue →
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {activeStep === 2 && track === 'SCHOOL' && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium mb-1">
-                  Accredited Institution / School Name *
+                  School / Institution Name *
                 </label>
                 <input
                   disabled={isLocked}
@@ -2891,35 +2992,6 @@ export function ApplicantWorkspace({
                     }))
                   }
                   placeholder="Nyeri Technical Innovation Institute"
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Student ID Number *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.schoolRegistration.studentId}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: { ...p.schoolRegistration, studentId: e.target.value },
-                    }))
-                  }
-                  placeholder="NTII-2024-881"
-                  className={inputMonoClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Academic Level *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.schoolRegistration.level}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: { ...p.schoolRegistration, level: e.target.value },
-                    }))
-                  }
                   className={inputClass}
                 />
               </div>
@@ -2939,25 +3011,7 @@ export function ApplicantWorkspace({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Expected Graduation Date *</label>
-                <input
-                  disabled={isLocked}
-                  type="date"
-                  value={answers.schoolRegistration.expectedGraduation}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: {
-                        ...p.schoolRegistration,
-                        expectedGraduation: e.target.value,
-                      },
-                    }))
-                  }
-                  className={inputMonoClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium mb-1">Grant Sector Track *</label>
+                <label className="block text-xs font-medium mb-1">Grant Sector Track</label>
                 <select
                   disabled={isLocked}
                   value={answers.sector}
@@ -2973,31 +3027,105 @@ export function ApplicantWorkspace({
               </div>
             </div>
 
-            {!isLocked && (
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                  Proof of Enrolment Upload (PDF or JPG, max 5MB)
-                </div>
-                <label className="btn-primary text-xs cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  {uploadingDoc ? 'Uploading...' : 'Upload Proof of Enrolment'}
+            <details className="bento-glass-subtle rounded-2xl p-4 space-y-3">
+              <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                <span>Optional Academic Details (Student ID, Level, Graduation, Enrolment Slip)</span>
+                <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                  Optional — Expand or skip
+                </span>
+              </summary>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Student ID (Optional)</label>
                   <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
-                    disabled={uploadingDoc}
-                    onChange={(e) => handleFileUpload(e, 'PROOF_OF_ENROLMENT')}
-                    className="hidden"
+                    disabled={isLocked}
+                    value={answers.schoolRegistration.studentId}
+                    onChange={(e) => {
+                      clearSkipped('Optional School ID & Dates');
+                      setAnswers((p) => ({
+                        ...p,
+                        schoolRegistration: { ...p.schoolRegistration, studentId: e.target.value },
+                      }));
+                    }}
+                    placeholder="Optional"
+                    className={inputMonoClass}
                   />
-                </label>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Academic Level (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.schoolRegistration.level}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        schoolRegistration: { ...p.schoolRegistration, level: e.target.value },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Expected Graduation</label>
+                  <input
+                    disabled={isLocked}
+                    type="date"
+                    value={answers.schoolRegistration.expectedGraduation}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        schoolRegistration: {
+                          ...p.schoolRegistration,
+                          expectedGraduation: e.target.value,
+                        },
+                      }))
+                    }
+                    className={inputMonoClass}
+                  />
+                </div>
+              </div>
+              {!isLocked && (
+                <div className="pt-2">
+                  <label className="btn-secondary text-xs cursor-pointer inline-flex">
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingDoc ? 'Uploading...' : 'Optional: Upload Enrolment Slip (PDF/JPG)'}
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
+                      disabled={uploadingDoc}
+                      onChange={(e) => handleFileUpload(e, 'PROOF_OF_ENROLMENT')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+            </details>
+
+            {!isLocked && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const err = validateStepForNext(2);
+                    if (err) {
+                      setFeedback({ type: 'err', text: err });
+                      return;
+                    }
+                    markSkipped('Optional School ID & Dates', 3);
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Skip Optional School ID &amp; Continue →
+                </button>
               </div>
             )}
           </div>
         )}
 
-        {/* SECTION 3: BUSINESS & THE ASK (OR SCHOOL PROJECT & BUDGET) */}
+        {/* STEP 3: TITLE & 50-WORD STORY */}
         {activeStep === 3 && track === 'BUSINESS' && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-medium mb-1">Grant Sector *</label>
                 <select
@@ -3020,18 +3148,18 @@ export function ApplicantWorkspace({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Proposal Title *</label>
+                <label className="block text-xs font-medium mb-1">Proposal / Venture Title *</label>
                 <input
                   disabled={isLocked}
                   value={answers.projectTitle}
                   onChange={(e) => setAnswers((p) => ({ ...p, projectTitle: e.target.value }))}
-                  placeholder="Solar Cold-Chain Expansion Hub"
+                  placeholder="Solar Cold-Chain Hub"
                   className={inputClass}
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Exact Funding Amount Requested *
+                  Funding Amount Requested ({feeDefaults.currency})
                 </label>
                 <input
                   disabled={isLocked}
@@ -3050,39 +3178,26 @@ export function ApplicantWorkspace({
                   className={`${inputMonoClass} tabular-nums`}
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Last 12 Months Revenue <span className="text-[#2F4942] dark:text-stone-400">(Optional — Suggested)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.businessAsk.last12MonthsRevenue}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      businessAsk: {
-                        ...p.businessAsk,
-                        last12MonthsRevenue: Number(e.target.value),
-                      },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
             </div>
 
             <div>
-              <div className="flex justify-between text-xs mb-1">
-                <label className="font-medium">100-Word Business Description *</label>
-                <span className="font-mono text-[#2F4942] dark:text-stone-300">
-                  {countWords(answers.businessAsk.description100)} / 100 words
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+                <label className="font-semibold text-[#0D1B17] dark:text-white">
+                  Tell Us About Your Business &amp; What the Grant Achieves ({minStoryWords}+ words required) *
+                </label>
+                <span
+                  className={`font-mono font-semibold ${
+                    countWords(answers.businessAsk.description100) >= minStoryWords
+                      ? 'text-[#0B5335] dark:text-emerald-300'
+                      : 'text-[#92400E] dark:text-amber-300'
+                  }`}
+                >
+                  {countWords(answers.businessAsk.description100)} / {minStoryWords} words minimum
                 </span>
               </div>
               <textarea
                 disabled={isLocked}
-                rows={3}
+                rows={5}
                 value={answers.businessAsk.description100}
                 onChange={(e) =>
                   setAnswers((p) => ({
@@ -3090,570 +3205,440 @@ export function ApplicantWorkspace({
                     businessAsk: { ...p.businessAsk, description100: e.target.value },
                   }))
                 }
+                placeholder={`Write at least ${minStoryWords} words in plain language explaining what you do, who you serve, and what this grant helps you accomplish...`}
                 className={inputClass}
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Problem &amp; Supporting Evidence *
-                </label>
-                <textarea
-                  disabled={isLocked}
-                  rows={3}
-                  value={answers.businessAsk.problemAndEvidence}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      businessAsk: { ...p.businessAsk, problemAndEvidence: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Solution Differentiation *</label>
-                <textarea
-                  disabled={isLocked}
-                  rows={3}
-                  value={answers.businessAsk.differentiation}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      businessAsk: { ...p.businessAsk, differentiation: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-            </div>
-
-            {/* Repeatable Line-Item Budget */}
-            <div className="bento-glass-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                  Line-Item Budget Breakdown (Total: {businessBudgetTotal.toLocaleString()})
+            <details className="bento-glass-subtle rounded-2xl p-4 space-y-4">
+              <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                <span>Optional Budget Breakdown &amp; Extra Project Notes</span>
+                <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                  Optional — Expand or skip
                 </span>
-                {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAnswers((p) => ({
-                        ...p,
-                        businessAsk: {
-                          ...p.businessAsk,
-                          budgetItems: [
-                            ...p.businessAsk.budgetItems,
-                            { category: 'Operations', description: '', amount: 0 },
-                          ],
-                        },
-                      }))
-                    }
-                    className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Line Item
-                  </button>
-                )}
-              </div>
-              {answers.businessAsk.budgetItems.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <input
-                    disabled={isLocked}
-                    value={row.category}
-                    placeholder="Category"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.businessAsk.budgetItems];
-                        copy[idx] = { ...copy[idx], category: e.target.value };
-                        return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    value={row.description}
-                    placeholder="Line-item description"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.businessAsk.budgetItems];
-                        copy[idx] = { ...copy[idx], description: e.target.value };
-                        return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
-                      })
-                    }
-                    className="sm:col-span-5 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    type="number"
-                    min={0}
-                    value={row.amount}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.businessAsk.budgetItems];
-                        copy[idx] = { ...copy[idx], amount: Number(e.target.value) };
-                        return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-xl"
-                  />
-                  {!isLocked && answers.businessAsk.budgetItems.length > 1 && (
+              </summary>
+
+              <div className="space-y-4 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    Line-Item Budget Breakdown (Total: {businessBudgetTotal.toLocaleString()})
+                  </span>
+                  {!isLocked && (
                     <button
                       type="button"
-                      aria-label="Remove budget item"
                       onClick={() =>
                         setAnswers((p) => ({
                           ...p,
                           businessAsk: {
                             ...p.businessAsk,
-                            budgetItems: p.businessAsk.budgetItems.filter((_, i) => i !== idx),
+                            budgetItems: [
+                              ...p.businessAsk.budgetItems,
+                              { category: 'Operations', description: '', amount: 0 },
+                            ],
                           },
                         }))
                       }
-                      className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" /> Add Line Item
                     </button>
                   )}
                 </div>
-              ))}
-            </div>
+                {answers.businessAsk.budgetItems.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input
+                      disabled={isLocked}
+                      value={row.category}
+                      placeholder="Category"
+                      onChange={(e) => {
+                        clearSkipped('Optional Budget Breakdown');
+                        setAnswers((p) => {
+                          const copy = [...p.businessAsk.budgetItems];
+                          copy[idx] = { ...copy[idx], category: e.target.value };
+                          return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
+                        });
+                      }}
+                      className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs rounded-xl"
+                    />
+                    <input
+                      disabled={isLocked}
+                      value={row.description}
+                      placeholder="Line-item description"
+                      onChange={(e) =>
+                        setAnswers((p) => {
+                          const copy = [...p.businessAsk.budgetItems];
+                          copy[idx] = { ...copy[idx], description: e.target.value };
+                          return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
+                        })
+                      }
+                      className="sm:col-span-5 glass-input px-2.5 py-1.5 text-xs rounded-xl"
+                    />
+                    <input
+                      disabled={isLocked}
+                      type="number"
+                      min={0}
+                      value={row.amount}
+                      onChange={(e) =>
+                        setAnswers((p) => {
+                          const copy = [...p.businessAsk.budgetItems];
+                          copy[idx] = { ...copy[idx], amount: Number(e.target.value) };
+                          return { ...p, businessAsk: { ...p.businessAsk, budgetItems: copy } };
+                        })
+                      }
+                      className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-xl"
+                    />
+                    {!isLocked && answers.businessAsk.budgetItems.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label="Remove budget item"
+                        onClick={() =>
+                          setAnswers((p) => ({
+                            ...p,
+                            businessAsk: {
+                              ...p.businessAsk,
+                              budgetItems: p.businessAsk.budgetItems.filter((_, i) => i !== idx),
+                            },
+                          }))
+                        }
+                        className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">What the Funds Unlock *</label>
-                <textarea
-                  disabled={isLocked}
-                  rows={2}
-                  value={answers.businessAsk.whatFundsUnlock}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      businessAsk: { ...p.businessAsk, whatFundsUnlock: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Revenue Model *</label>
-                <textarea
-                  disabled={isLocked}
-                  rows={2}
-                  value={answers.businessAsk.revenueModel}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      businessAsk: { ...p.businessAsk, revenueModel: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium mb-1">12-Month Milestone Plan *</label>
-              <textarea
-                disabled={isLocked}
-                rows={2}
-                value={answers.businessAsk.milestonePlan12Months}
-                onChange={(e) =>
-                  setAnswers((p) => ({
-                    ...p,
-                    businessAsk: { ...p.businessAsk, milestonePlan12Months: e.target.value },
-                  }))
-                }
-                className={inputClass}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i}>
-                  <label className="block text-xs font-medium mb-1">
-                    Measurable Impact Indicator #{i + 1} *
-                  </label>
-                  <input
-                    disabled={isLocked}
-                    value={answers.businessAsk.impactIndicators[i]}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy: [string, string, string] = [
-                          ...p.businessAsk.impactIndicators,
-                        ] as [string, string, string];
-                        copy[i] = e.target.value;
-                        return {
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">What Funds Unlock (Optional)</label>
+                    <textarea
+                      disabled={isLocked}
+                      rows={2}
+                      value={answers.businessAsk.whatFundsUnlock}
+                      onChange={(e) =>
+                        setAnswers((p) => ({
                           ...p,
-                          businessAsk: { ...p.businessAsk, impactIndicators: copy },
-                        };
-                      })
-                    }
-                    className="glass-input w-full px-3 py-2 text-xs rounded-xl"
-                  />
+                          businessAsk: { ...p.businessAsk, whatFundsUnlock: e.target.value },
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Last 12 Months Revenue (Optional)</label>
+                    <input
+                      disabled={isLocked}
+                      type="number"
+                      min={0}
+                      value={answers.businessAsk.last12MonthsRevenue}
+                      onChange={(e) =>
+                        setAnswers((p) => ({
+                          ...p,
+                          businessAsk: {
+                            ...p.businessAsk,
+                            last12MonthsRevenue: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className={`${inputMonoClass} tabular-nums`}
+                    />
+                  </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            </details>
+
+            {!isLocked && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const err = validateStepForNext(3);
+                    if (err) {
+                      setFeedback({ type: 'err', text: err });
+                      return;
+                    }
+                    markSkipped('Optional Budget Breakdown', 4);
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Skip Optional Budget Breakdown &amp; Continue →
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {activeStep === 3 && track === 'SCHOOL' && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">Project Title *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.projectTitle}
-                  onChange={(e) => setAnswers((p) => ({ ...p, projectTitle: e.target.value }))}
-                  placeholder="Solar Robotics Workshop"
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Academic Referee Name *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.schoolRegistration.refereeName}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: {
-                        ...p.schoolRegistration,
-                        refereeName: e.target.value,
-                      },
-                    }))
-                  }
-                  placeholder="Dr. Samuel Kariuki"
-                  className={inputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium mb-1">
-                  Academic Referee Contact (Email / Phone) *
-                </label>
-                <input
-                  disabled={isLocked}
-                  value={answers.schoolRegistration.refereeContact}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: {
-                        ...p.schoolRegistration,
-                        refereeContact: e.target.value,
-                      },
-                    }))
-                  }
-                  placeholder="s.kariuki@university.edu (+254...)"
-                  className={inputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium mb-1">School Project Summary *</label>
-                <textarea
-                  disabled={isLocked}
-                  rows={4}
-                  value={answers.schoolRegistration.projectSummary}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      schoolRegistration: {
-                        ...p.schoolRegistration,
-                        projectSummary: e.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Project Title *</label>
+              <input
+                disabled={isLocked}
+                value={answers.projectTitle}
+                onChange={(e) => setAnswers((p) => ({ ...p, projectTitle: e.target.value }))}
+                placeholder="Solar Robotics Workshop"
+                className={inputClass}
+              />
             </div>
 
-            {/* Repeatable School Project Budget */}
-            <div className="bento-glass-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                  Project Budget Breakdown (Total: {schoolBudgetTotal.toLocaleString()})
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+                <label className="font-semibold text-[#0D1B17] dark:text-white">
+                  School Project Story &amp; Goals ({minStoryWords}+ words required) *
+                </label>
+                <span
+                  className={`font-mono font-semibold ${
+                    countWords(answers.schoolRegistration.projectSummary) >= minStoryWords
+                      ? 'text-[#0B5335] dark:text-emerald-300'
+                      : 'text-[#92400E] dark:text-amber-300'
+                  }`}
+                >
+                  {countWords(answers.schoolRegistration.projectSummary)} / {minStoryWords} words minimum
                 </span>
-                {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAnswers((p) => ({
-                        ...p,
-                        schoolRegistration: {
-                          ...p.schoolRegistration,
-                          budgetItems: [
-                            ...p.schoolRegistration.budgetItems,
-                            { category: 'Materials', description: '', amount: 0 },
-                          ],
-                        },
-                      }))
-                    }
-                    className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Item
-                  </button>
-                )}
               </div>
-              {answers.schoolRegistration.budgetItems.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <input
-                    disabled={isLocked}
-                    value={row.category}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.schoolRegistration.budgetItems];
-                        copy[idx] = { ...copy[idx], category: e.target.value };
-                        return {
+              <textarea
+                disabled={isLocked}
+                rows={5}
+                value={answers.schoolRegistration.projectSummary}
+                onChange={(e) =>
+                  setAnswers((p) => ({
+                    ...p,
+                    schoolRegistration: {
+                      ...p.schoolRegistration,
+                      projectSummary: e.target.value,
+                    },
+                  }))
+                }
+                placeholder={`Write at least ${minStoryWords} words explaining your school project, who benefits, and how this grant supports your education...`}
+                className={inputClass}
+              />
+            </div>
+
+            <details className="bento-glass-subtle rounded-2xl p-4 space-y-4">
+              <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                <span>Optional Referee Contact &amp; Project Budget Breakdown</span>
+                <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                  Optional — Expand or skip
+                </span>
+              </summary>
+
+              <div className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Academic Referee Name (Optional)</label>
+                    <input
+                      disabled={isLocked}
+                      value={answers.schoolRegistration.refereeName}
+                      onChange={(e) => {
+                        clearSkipped('Optional Referee & Budget');
+                        setAnswers((p) => ({
                           ...p,
-                          schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
-                        };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    value={row.description}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.schoolRegistration.budgetItems];
-                        copy[idx] = { ...copy[idx], description: e.target.value };
-                        return {
+                          schoolRegistration: {
+                            ...p.schoolRegistration,
+                            refereeName: e.target.value,
+                          },
+                        }));
+                      }}
+                      placeholder="Optional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Referee Email / Phone (Optional)</label>
+                    <input
+                      disabled={isLocked}
+                      value={answers.schoolRegistration.refereeContact}
+                      onChange={(e) =>
+                        setAnswers((p) => ({
                           ...p,
-                          schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
-                        };
-                      })
-                    }
-                    className="sm:col-span-5 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    type="number"
-                    min={0}
-                    value={row.amount}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.schoolRegistration.budgetItems];
-                        copy[idx] = { ...copy[idx], amount: Number(e.target.value) };
-                        return {
-                          ...p,
-                          schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
-                        };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-xl"
-                  />
-                  {!isLocked && answers.schoolRegistration.budgetItems.length > 1 && (
+                          schoolRegistration: {
+                            ...p.schoolRegistration,
+                            refereeContact: e.target.value,
+                          },
+                        }))
+                      }
+                      placeholder="Optional"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    Project Budget Breakdown (Total: {schoolBudgetTotal.toLocaleString()})
+                  </span>
+                  {!isLocked && (
                     <button
                       type="button"
-                      aria-label="Remove school budget row"
                       onClick={() =>
                         setAnswers((p) => ({
                           ...p,
                           schoolRegistration: {
                             ...p.schoolRegistration,
-                            budgetItems: p.schoolRegistration.budgetItems.filter(
-                              (_, i) => i !== idx
-                            ),
+                            budgetItems: [
+                              ...p.schoolRegistration.budgetItems,
+                              { category: 'Materials', description: '', amount: 0 },
+                            ],
                           },
                         }))
                       }
-                      className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" /> Add Item
                     </button>
                   )}
                 </div>
-              ))}
-            </div>
+                {answers.schoolRegistration.budgetItems.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input
+                      disabled={isLocked}
+                      value={row.category}
+                      onChange={(e) =>
+                        setAnswers((p) => {
+                          const copy = [...p.schoolRegistration.budgetItems];
+                          copy[idx] = { ...copy[idx], category: e.target.value };
+                          return {
+                            ...p,
+                            schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
+                          };
+                        })
+                      }
+                      className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs rounded-xl"
+                    />
+                    <input
+                      disabled={isLocked}
+                      value={row.description}
+                      onChange={(e) =>
+                        setAnswers((p) => {
+                          const copy = [...p.schoolRegistration.budgetItems];
+                          copy[idx] = { ...copy[idx], description: e.target.value };
+                          return {
+                            ...p,
+                            schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
+                          };
+                        })
+                      }
+                      className="sm:col-span-5 glass-input px-2.5 py-1.5 text-xs rounded-xl"
+                    />
+                    <input
+                      disabled={isLocked}
+                      type="number"
+                      min={0}
+                      value={row.amount}
+                      onChange={(e) =>
+                        setAnswers((p) => {
+                          const copy = [...p.schoolRegistration.budgetItems];
+                          copy[idx] = { ...copy[idx], amount: Number(e.target.value) };
+                          return {
+                            ...p,
+                            schoolRegistration: { ...p.schoolRegistration, budgetItems: copy },
+                          };
+                        })
+                      }
+                      className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-xl"
+                    />
+                    {!isLocked && answers.schoolRegistration.budgetItems.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label="Remove school budget row"
+                        onClick={() =>
+                          setAnswers((p) => ({
+                            ...p,
+                            schoolRegistration: {
+                              ...p.schoolRegistration,
+                              budgetItems: p.schoolRegistration.budgetItems.filter(
+                                (_, i) => i !== idx
+                              ),
+                            },
+                          }))
+                        }
+                        className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            {!isLocked && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const err = validateStepForNext(3);
+                    if (err) {
+                      setFeedback({ type: 'err', text: err });
+                      return;
+                    }
+                    markSkipped('Optional Referee & Budget', 4);
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Skip Optional Referee &amp; Budget →
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* SECTION 4: TRACTION & DOCUMENT UPLOADS */}
+        {/* STEP 4: LEAD CONTACT & OPTIONAL SUPPORTING FILES */}
         {activeStep === 4 && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium mb-1">
-                  Active Customers / Learners (90d) <span className="text-[#2F4942] dark:text-stone-400">(Optional)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.traction.activeCustomers90Days}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      traction: { ...p.traction, activeCustomers90Days: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Last FY Revenue <span className="text-[#2F4942] dark:text-stone-400">(Optional)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.traction.lastFinancialYearRevenue}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      traction: {
-                        ...p.traction,
-                        lastFinancialYearRevenue: Number(e.target.value),
-                      },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Monthly Burn <span className="text-[#2F4942] dark:text-stone-400">(Optional)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.traction.monthlyBurn}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      traction: { ...p.traction, monthlyBurn: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Runway (Months) <span className="text-[#2F4942] dark:text-stone-400">(Optional)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.traction.runwayMonths}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      traction: { ...p.traction, runwayMonths: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-            </div>
-
-            {/* Prior Funding List */}
-            <div className="bento-glass-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                  Prior Funding List <span className="font-normal text-[#2F4942] dark:text-stone-400">(Optional — Suggested)</span>
-                </span>
-                {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAnswers((p) => ({
-                        ...p,
-                        traction: {
-                          ...p.traction,
-                          priorFunding: [
-                            ...p.traction.priorFunding,
-                            { amount: 0, source: '', year: '2025' },
-                          ],
-                        },
-                      }))
-                    }
-                    className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Prior Funding
-                  </button>
-                )}
-              </div>
-              {answers.traction.priorFunding.map((pf, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <input
-                    disabled={isLocked}
-                    type="number"
-                    min={0}
-                    value={pf.amount}
-                    placeholder="Amount"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.traction.priorFunding];
-                        copy[idx] = { ...copy[idx], amount: Number(e.target.value) };
-                        return { ...p, traction: { ...p.traction, priorFunding: copy } };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    value={pf.source}
-                    placeholder="Funding Source"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.traction.priorFunding];
-                        copy[idx] = { ...copy[idx], source: e.target.value };
-                        return { ...p, traction: { ...p.traction, priorFunding: copy } };
-                      })
-                    }
-                    className="sm:col-span-6 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    value={pf.year}
-                    placeholder="Year"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.traction.priorFunding];
-                        copy[idx] = { ...copy[idx], year: e.target.value };
-                        return { ...p, traction: { ...p.traction, priorFunding: copy } };
-                      })
-                    }
-                    className="sm:col-span-2 glass-input px-2.5 py-1.5 text-xs font-mono rounded-xl"
-                  />
-                  {!isLocked && answers.traction.priorFunding.length > 1 && (
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium">
+                    Lead Contact / Founder Name *
+                  </label>
+                  {!isLocked && answers.identity.fullName.trim() && (
                     <button
                       type="button"
-                      aria-label="Remove prior funding row"
                       onClick={() =>
                         setAnswers((p) => ({
                           ...p,
-                          traction: {
-                            ...p.traction,
-                            priorFunding: p.traction.priorFunding.filter((_, i) => i !== idx),
-                          },
+                          team: { ...p.team, founderName: p.identity.fullName },
                         }))
                       }
-                      className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      className="text-[11px] font-mono text-[#0B5335] dark:text-emerald-300 underline cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      Use my name
                     </button>
                   )}
                 </div>
-              ))}
+                <input
+                  disabled={isLocked}
+                  value={answers.team.founderName}
+                  onChange={(e) =>
+                    setAnswers((p) => ({ ...p, team: { ...p.team, founderName: e.target.value } }))
+                  }
+                  placeholder={answers.identity.fullName || 'Your full name'}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Role (Optional)</label>
+                <input
+                  disabled={isLocked}
+                  value={answers.team.founderRole}
+                  onChange={(e) =>
+                    setAnswers((p) => ({ ...p, team: { ...p.team, founderRole: e.target.value } }))
+                  }
+                  className={inputClass}
+                />
+              </div>
             </div>
 
-            {/* PDF / JPG Upload to official document vault */}
+            {/* Optional PDF / JPG Upload Vault */}
             <div className="bento-glass-subtle rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-semibold text-[#0D1B17] dark:text-white">
-                    Document Uploads (PDF &amp; JPG, max 5MB)
+                    Optional Document Uploads (PDF or JPG, max 5MB)
                   </h3>
                   <p className="text-xs text-[#2F4942] dark:text-stone-300">
-                    Supporting filings are encrypted in the Foundation official document vault and
-                    verified by independent Screening Officers.
+                    Attach any helpful ID, business slip, or school proof if ready—or skip for now and upload later.
                   </p>
                 </div>
                 {!isLocked && (
@@ -3663,10 +3648,10 @@ export function ApplicantWorkspace({
                       onChange={(e) => setDocTypeSelect(e.target.value)}
                       className="glass-input px-2.5 py-1.5 text-xs rounded-xl"
                     >
-                      <option value="CAC_CERTIFICATE">CAC / Corporate Certificate</option>
-                      <option value="TAX_CLEARANCE">TIN / Tax Clearance</option>
+                      <option value="CAC_CERTIFICATE">Business / Corporate Certificate</option>
+                      <option value="TAX_CLEARANCE">Tax / Registration Slip</option>
                       <option value="PROOF_OF_ENROLMENT">School Proof of Enrolment</option>
-                      <option value="FINANCIAL_STATEMENT">Audited / Bank Statement</option>
+                      <option value="FINANCIAL_STATEMENT">Bank / Activity Statement</option>
                     </select>
                     <label className="btn-primary text-xs cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
@@ -3675,7 +3660,10 @@ export function ApplicantWorkspace({
                         type="file"
                         accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
                         disabled={uploadingDoc}
-                        onChange={(e) => handleFileUpload(e)}
+                        onChange={(e) => {
+                          clearSkipped('Supporting Documents (PDF/JPG)');
+                          handleFileUpload(e);
+                        }}
                         className="hidden"
                       />
                     </label>
@@ -3685,7 +3673,7 @@ export function ApplicantWorkspace({
 
               {docsList.length === 0 ? (
                 <div className="text-xs text-[#2F4942] dark:text-stone-300 bento-glass rounded-xl p-4">
-                  No documents uploaded yet. Upload at least one PDF or JPG before final submission.
+                  No documents uploaded yet. You can upload one above or skip to Step 5 right away.
                 </div>
               ) : (
                 <div className="divide-y divide-emerald-950/10 dark:divide-white/10 bento-glass rounded-2xl overflow-hidden">
@@ -3696,13 +3684,18 @@ export function ApplicantWorkspace({
                     >
                       <div>
                         <div className="font-semibold text-[#0D1B17] dark:text-white">
-                          {doc.fileName || doc.type} ·{' '}
+                          {doc.fileName || formatDocType(doc.type)} ·{' '}
                           <span className="font-mono text-[#0B5335] dark:text-emerald-300">
-                            {doc.type}
+                            {formatDocType(doc.type)}
                           </span>
                         </div>
                         <div className="font-mono text-[#2F4942] dark:text-stone-300">
-                          Status: {doc.verifiedStatus}
+                          Status:{' '}
+                          {doc.verifiedStatus === 'VERIFIED'
+                            ? 'Verified'
+                            : doc.verifiedStatus === 'REJECTED'
+                              ? 'Needs Update'
+                              : 'Pending Review'}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -3729,427 +3722,252 @@ export function ApplicantWorkspace({
                 </div>
               )}
             </div>
+
+            {/* Optional Extra Traction & Background Collapsible */}
+            <details className="bento-glass-subtle rounded-2xl p-4 space-y-4">
+              <summary className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300 cursor-pointer flex flex-wrap items-center justify-between gap-2">
+                <span>Optional Traction &amp; Experience Context</span>
+                <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                  Optional — Expand only if relevant
+                </span>
+              </summary>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Customers / Learners (90d)</label>
+                  <input
+                    disabled={isLocked}
+                    type="number"
+                    min={0}
+                    value={answers.traction.activeCustomers90Days}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        traction: { ...p.traction, activeCustomers90Days: Number(e.target.value) },
+                      }))
+                    }
+                    className={`${inputMonoClass} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Full-Time Staff</label>
+                  <input
+                    disabled={isLocked}
+                    type="number"
+                    min={0}
+                    value={answers.team.fullTimeCount}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        team: { ...p.team, fullTimeCount: Number(e.target.value) },
+                      }))
+                    }
+                    className={`${inputMonoClass} tabular-nums`}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium mb-1">Experience Summary (Optional)</label>
+                  <input
+                    disabled={isLocked}
+                    value={answers.team.founderExperience100}
+                    onChange={(e) =>
+                      setAnswers((p) => ({
+                        ...p,
+                        team: { ...p.team, founderExperience100: e.target.value },
+                      }))
+                    }
+                    placeholder="Optional short background..."
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </details>
+
+            {!isLocked && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!answers.team.founderName.trim() && answers.identity.fullName.trim()) {
+                      setAnswers((p) => ({
+                        ...p,
+                        team: { ...p.team, founderName: p.identity.fullName },
+                      }));
+                    }
+                    markSkipped('Supporting Documents (PDF/JPG)', 5);
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Skip Document Upload &amp; Continue →
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* SECTION 5: TEAM */}
+        {/* STEP 5: QUICK REVIEW & CONFIRMATION */}
         {activeStep === 5 && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Lead Founder / Project Lead Name *
-                </label>
-                <input
-                  disabled={isLocked}
-                  value={answers.team.founderName}
-                  onChange={(e) =>
-                    setAnswers((p) => ({ ...p, team: { ...p.team, founderName: e.target.value } }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Role *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.team.founderRole}
-                  onChange={(e) =>
-                    setAnswers((p) => ({ ...p, team: { ...p.team, founderRole: e.target.value } }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <div className="flex justify-between text-xs mb-1">
-                  <label className="font-medium">
-                    100-Word Experience &amp; Execution Background *
-                  </label>
-                  <span className="font-mono text-[#2F4942] dark:text-stone-300">
-                    {countWords(answers.team.founderExperience100)} / 100 words
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    1. About You &amp; Tier
                   </span>
-                </div>
-                <textarea
-                  disabled={isLocked}
-                  rows={3}
-                  value={answers.team.founderExperience100}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, founderExperience100: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">Full-Time Staff</label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.team.fullTimeCount}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, fullTimeCount: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Part-Time Staff</label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.team.partTimeCount}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, partTimeCount: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Contractors</label>
-                <input
-                  disabled={isLocked}
-                  type="number"
-                  min={0}
-                  value={answers.team.contractorCount}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, contractorCount: Number(e.target.value) },
-                    }))
-                  }
-                  className={`${inputMonoClass} tabular-nums`}
-                />
-              </div>
-            </div>
-
-            {/* Repeatable Team Members */}
-            <div className="bento-glass-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                  Key Team Members
-                </span>
-                {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAnswers((p) => ({
-                        ...p,
-                        team: {
-                          ...p.team,
-                          members: [
-                            ...p.team.members,
-                            { name: '', role: '', employmentType: 'FULL_TIME' },
-                          ],
-                        },
-                      }))
-                    }
-                    className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Team Member
-                  </button>
-                )}
-              </div>
-              {answers.team.members.map((m, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <input
-                    disabled={isLocked}
-                    value={m.name}
-                    placeholder="Full name"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.team.members];
-                        copy[idx] = { ...copy[idx], name: e.target.value };
-                        return { ...p, team: { ...p.team, members: copy } };
-                      })
-                    }
-                    className="sm:col-span-4 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <input
-                    disabled={isLocked}
-                    value={m.role}
-                    placeholder="Role / Title"
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.team.members];
-                        copy[idx] = { ...copy[idx], role: e.target.value };
-                        return { ...p, team: { ...p.team, members: copy } };
-                      })
-                    }
-                    className="sm:col-span-4 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  />
-                  <select
-                    disabled={isLocked}
-                    value={m.employmentType}
-                    onChange={(e) =>
-                      setAnswers((p) => {
-                        const copy = [...p.team.members];
-                        copy[idx] = { ...copy[idx], employmentType: e.target.value as any };
-                        return { ...p, team: { ...p.team, members: copy } };
-                      })
-                    }
-                    className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs rounded-xl"
-                  >
-                    <option value="FULL_TIME">Full-Time</option>
-                    <option value="PART_TIME">Part-Time</option>
-                    <option value="CONTRACTOR">Contractor</option>
-                  </select>
-                  {!isLocked && answers.team.members.length > 1 && (
+                  {!isLocked && (
                     <button
                       type="button"
-                      aria-label="Remove team member"
-                      onClick={() =>
-                        setAnswers((p) => ({
-                          ...p,
-                          team: {
-                            ...p.team,
-                            members: p.team.members.filter((_, i) => i !== idx),
-                          },
-                        }))
-                      }
-                      className="sm:col-span-1 btn-danger !min-h-8 !py-1 !px-2 text-xs"
+                      onClick={() => jumpToSection(1)}
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      Edit Step 1
                     </button>
                   )}
                 </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Stated Team Skill Gap <span className="text-[#2F4942] dark:text-stone-400">(Optional — Suggested)</span>
-                </label>
-                <input
-                  disabled={isLocked}
-                  value={answers.team.statedSkillGap}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, statedSkillGap: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Authorized Legal Signatory *</label>
-                <input
-                  disabled={isLocked}
-                  value={answers.team.legalSignatory}
-                  onChange={(e) =>
-                    setAnswers((p) => ({
-                      ...p,
-                      team: { ...p.team, legalSignatory: e.target.value },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SECTION 6: RISK, COMPLIANCE & INTEGRITY */}
-        {activeStep === 6 && (
-          <div className="space-y-6">
-            {(
-              [
-                [
-                  'sanctionsOrLitigation',
-                  '1. Is the entity, school, or any principal subject to active regulatory sanctions or material litigation?',
-                ],
-                [
-                  'insolvencyOrBankruptcy',
-                  '2. Has the applicant or entity filed for insolvency, receivership, or bankruptcy in the last 5 years?',
-                ],
-                [
-                  'relatedPartyOverlap',
-                  '3. Do any team members hold board/family ties with programme staff or reviewing officers?',
-                ],
-                [
-                  'taxArrears',
-                  '4. Are there unresolved statutory tax or pension remittance arrears?',
-                ],
-              ] as const
-            ).map(([key, questionText]) => {
-              const field = answers.riskCompliance.disclosures[key];
-              return (
-                <div key={key} className="bento-glass-subtle rounded-2xl p-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                      {questionText}
-                    </span>
-                    <div className="flex gap-2 shrink-0">
-                      {(['NO', 'YES'] as const).map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() =>
-                            setAnswers((p) => ({
-                              ...p,
-                              riskCompliance: {
-                                ...p.riskCompliance,
-                                disclosures: {
-                                  ...p.riskCompliance.disclosures,
-                                  [key]: { ...field, answer: opt },
-                                },
-                              },
-                            }))
-                          }
-                          className={`px-3 py-1.5 min-h-8 text-xs font-mono font-semibold rounded-xl border transition-colors cursor-pointer ${
-                            field.answer === opt
-                              ? opt === 'YES'
-                                ? 'bg-[#B45309] text-white border-[#92400E]'
-                                : 'bg-[#0B5335] text-white border-emerald-700 dark:bg-emerald-400 dark:text-[#04130D]'
-                              : 'btn-secondary !min-h-8 !py-1 !px-3 text-xs'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
+                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
+                  <div>
+                    Name: {answers.identity.fullName || 'Missing'} ({answers.identity.pronoun || 'Not selected'})
                   </div>
-                  {field.answer === 'YES' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-[#92400E] dark:text-amber-300 mb-1">
-                        Mandatory Explanation Required *
-                      </label>
-                      <textarea
-                        disabled={isLocked}
-                        rows={2}
-                        value={field.explanation}
-                        onChange={(e) =>
-                          setAnswers((p) => ({
-                            ...p,
-                            riskCompliance: {
-                              ...p.riskCompliance,
-                              disclosures: {
-                                ...p.riskCompliance.disclosures,
-                                [key]: { ...field, explanation: e.target.value },
-                              },
-                            },
-                          }))
-                        }
-                        placeholder="Provide full factual context and remediation details..."
-                        className="glass-input w-full px-3 py-2 text-xs rounded-xl border-[#92400E]"
-                      />
-                    </div>
+                  <div>Country: {answers.identity.country}</div>
+                  <div>Tier: {answers.entryTier}</div>
+                </div>
+              </div>
+
+              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    {track === 'BUSINESS' ? '2. Venture & Payout Bank' : '2. School & Programme'}
+                  </span>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToSection(2)}
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
+                    >
+                      Edit Step 2
+                    </button>
                   )}
                 </div>
-              );
-            })}
+                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
+                  {track === 'BUSINESS' ? (
+                    <>
+                      <div>Venture: {answers.entity.legalName || 'Missing'}</div>
+                      <div>
+                        Bank: {answers.entity.bankName || 'Missing'} ({answers.entity.bankAccountNumber || '—'})
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>Institution: {answers.schoolRegistration.institutionName || 'Missing'}</div>
+                      <div>Course: {answers.schoolRegistration.course || 'Missing'}</div>
+                    </>
+                  )}
+                </div>
+              </div>
 
-            <div className="space-y-3 border-t border-emerald-950/15 dark:border-white/10 pt-4">
-              {(
-                [
-                  [
-                    'auditInspection',
-                    'Consent 1: I consent to site visits and physical verification of registered premises if shortlisted.',
-                  ],
-                  [
-                    'duplicateCheckConsent',
-                    'Consent 2: I consent to automated anti-fraud checks across IDs, RC numbers, and bank accounts.',
-                  ],
-                  [
-                    'privacyCharterConsent',
-                    'Consent 3: I accept the Foundation Privacy Charter and understand public winner media requires explicit consentPublic.',
-                  ],
-                ] as const
-              ).map(([cKey, label]) => (
-                <label
-                  key={cKey}
-                  className="flex items-start gap-3 bento-glass-subtle rounded-2xl p-3.5 cursor-pointer"
-                >
-                  <input
-                    disabled={isLocked}
-                    type="checkbox"
-                    checked={answers.riskCompliance.consentChecks[cKey]}
-                    onChange={(e) =>
-                      setAnswers((p) => ({
-                        ...p,
-                        riskCompliance: {
-                          ...p.riskCompliance,
-                          consentChecks: {
-                            ...p.riskCompliance.consentChecks,
-                            [cKey]: e.target.checked,
-                          },
-                        },
-                      }))
-                    }
-                    className="mt-0.5 accent-[#0B5335]"
-                  />
-                  <span className="text-xs text-[#0D1B17] dark:text-stone-200">{label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* SECTION 7: DECLARATIONS */}
-        {activeStep === 7 && (
-          <div className="space-y-5">
-            <div className="space-y-3">
-              {(
-                [
-                  [
-                    'truthfulInformation',
-                    'Declaration 1: Every statement, financial metric, and uploaded document in this submission is accurate and verifiable.',
-                  ],
-                  [
-                    'corporateAccountOnly',
-                    'Declaration 2: All disbursement accounts belong strictly to the registered corporate enterprise or accredited school (no personal accounts).',
-                  ],
-                  [
-                    'oneEntryPerCycle',
-                    'Declaration 3: This is my sole application for this track in the active cycle.',
-                  ],
-                  [
-                    'postScreeningFeeRule',
-                    'Declaration 4: I accept the one-time registration fee (₦5,000 Individual / ₦20,000 Team), 15-minute payment instruction box, full fee refund + 1-week entrepreneurship tour for the 50 monthly winners, and optional ₦1,500 monthly reroll.',
-                  ],
-                ] as const
-              ).map(([dKey, text]) => (
-                <label
-                  key={dKey}
-                  className="flex items-start gap-3 bento-glass-subtle rounded-2xl p-4 cursor-pointer"
-                >
-                  <input
-                    disabled={isLocked}
-                    type="checkbox"
-                    checked={answers.declarations[dKey]}
-                    onChange={(e) =>
-                      setAnswers((p) => ({
-                        ...p,
-                        declarations: { ...p.declarations, [dKey]: e.target.checked },
-                      }))
-                    }
-                    className="mt-0.5 accent-[#0B5335]"
-                  />
-                  <span className="text-xs text-[#0D1B17] dark:text-stone-200 leading-relaxed">
-                    {text}
+              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    3. Title &amp; Story
                   </span>
-                </label>
-              ))}
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToSection(3)}
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
+                    >
+                      Edit Step 3
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
+                  <div>Title: {answers.projectTitle || 'Untitled'}</div>
+                  <div>
+                    Word Count:{' '}
+                    {track === 'BUSINESS'
+                      ? countWords(answers.businessAsk.description100)
+                      : countWords(answers.schoolRegistration.projectSummary)}{' '}
+                    words (min {minStoryWords})
+                  </div>
+                </div>
+              </div>
+
+              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
+                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                    4. Lead Contact &amp; Files
+                  </span>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToSection(4)}
+                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
+                    >
+                      Edit Step 4
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
+                  <div>Lead Contact: {answers.team.founderName || answers.identity.fullName || 'Missing'}</div>
+                  <div>Uploaded PDF/JPG Files: {docsList.length}</div>
+                </div>
+              </div>
             </div>
+
+            {answers.skippedItems.length > 0 && (
+              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2 text-xs">
+                <div className="font-semibold text-[#92400E] dark:text-amber-300">
+                  Skipped Optional Items ({answers.skippedItems.length}) — Finish now or anytime later
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {answers.skippedItems.map((item) => {
+                    const targetStep =
+                      item.includes('Registration') || item.includes('School ID')
+                        ? 2
+                        : item.includes('Budget') || item.includes('Referee')
+                          ? 3
+                          : 4;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => jumpToSection(targetStep, true)}
+                        className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
+                      >
+                        Revisit {item} (Step {targetStep}) →
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <label className="flex items-start gap-3 bento-glass-subtle rounded-2xl p-4 cursor-pointer">
+              <input
+                disabled={isLocked}
+                type="checkbox"
+                checked={answers.declarations.truthfulInformation}
+                onChange={(e) =>
+                  setAnswers((p) => ({
+                    ...p,
+                    declarations: {
+                      ...p.declarations,
+                      truthfulInformation: e.target.checked,
+                      corporateAccountOnly: e.target.checked,
+                      oneEntryPerCycle: e.target.checked,
+                      postScreeningFeeRule: e.target.checked,
+                    },
+                  }))
+                }
+                className="mt-0.5 accent-[#0B5335]"
+              />
+              <span className="text-xs text-[#0D1B17] dark:text-stone-200 leading-relaxed">
+                I confirm my details are accurate, understand public winner stories require explicit media consent, and accept the one-time monthly grant rules (full refund + tour if selected among 50 monthly winners).
+              </span>
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium mb-1">Typed Legal Signature *</label>
+                <label className="block text-xs font-medium mb-1">Typed Signature *</label>
                 <input
                   disabled={isLocked}
                   value={answers.declarations.typedSignature}
@@ -4159,12 +3977,12 @@ export function ApplicantWorkspace({
                       declarations: { ...p.declarations, typedSignature: e.target.value },
                     }))
                   }
-                  placeholder="Type your full legal name"
+                  placeholder="Type your full name"
                   className="glass-input w-full px-3 py-2 text-sm font-serif italic rounded-xl"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Declaration Date *</label>
+                <label className="block text-xs font-medium mb-1">Date</label>
                 <input
                   disabled={isLocked}
                   type="date"
@@ -4182,185 +4000,50 @@ export function ApplicantWorkspace({
           </div>
         )}
 
-        {/* SECTION 8: REVIEW & SUBMIT */}
-        {activeStep === 8 && (
+        {/* STEP 6: PAYMENT & SUBMIT */}
+        {activeStep === 6 && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    1. Identity &amp; Eligibility
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(1)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 1
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  <div>Name: {answers.identity.fullName || 'Missing'}</div>
-                  <div>Country: {answers.identity.country}</div>
-                  <div>
-                    ID: {answers.identity.idType} · {answers.identity.idNumber || 'Missing'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    {track === 'BUSINESS' ? '2. Entity & Bank' : '2. Institution & Enrolment'}
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(2)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 2
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  {track === 'BUSINESS' ? (
-                    <>
-                      <div>Entity: {answers.entity.legalName || 'Missing'}</div>
-                      <div>RC: {answers.entity.rcNumber || 'Missing'}</div>
-                      <div>
-                        Bank: {answers.entity.bankName} ({answers.entity.bankAccountNumber})
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        Institution: {answers.schoolRegistration.institutionName || 'Missing'}
-                      </div>
-                      <div>Student ID: {answers.schoolRegistration.studentId || 'Missing'}</div>
-                      <div>Course: {answers.schoolRegistration.course || 'Missing'}</div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    {track === 'BUSINESS' ? '3. Business & The Ask' : '3. Project & Budget'}
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(3)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 3
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  <div>Title: {answers.projectTitle || 'Untitled'}</div>
-                  <div>
-                    Sector: {track === 'BUSINESS' ? answers.businessAsk.sector : answers.sector}
-                  </div>
-                  <div>
-                    Budget Total:{' '}
-                    {(track === 'BUSINESS'
-                      ? businessBudgetTotal
-                      : schoolBudgetTotal
-                    ).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    4. Traction &amp; Uploads
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(4)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 4
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  <div>Active Customers (90d): {answers.traction.activeCustomers90Days}</div>
-                  <div>Uploaded PDF/JPG Files: {docsList.length}</div>
-                </div>
-              </div>
-
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    5. Team &amp; Signatory
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(5)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 5
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  <div>Founder / Lead: {answers.team.founderName || 'Missing'}</div>
-                  <div>Legal Signatory: {answers.team.legalSignatory || 'Missing'}</div>
-                </div>
-              </div>
-
-              <div className="bento-glass-subtle rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between items-center border-b border-emerald-950/15 dark:border-white/10 pb-1.5">
-                  <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                    6–7. Risk &amp; Declarations
-                  </span>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => jumpToSection(7)}
-                      className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
-                    >
-                      Edit Section 7
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
-                  <div>
-                    Signature: {answers.declarations.typedSignature || 'Missing'} (
-                    {answers.declarations.declarationDate})
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Pending Payment Approval Notice */}
-            {currentApp?.status === 'PAYMENT_PENDING' && (
-              <div className="bento-glass-emerald rounded-2xl p-5 space-y-2 border border-emerald-400/35 text-white">
+            {/* Please Wait Banner + Auto Referral Redirect Notice */}
+            {(paymentWaitNotice || currentApp?.status === 'PAYMENT_PENDING') && (
+              <div className="bento-glass-emerald rounded-2xl p-5 sm:p-6 space-y-3 border border-emerald-400/40 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-amber-300 font-semibold">
-                  <span>PAYMENT APPROVAL IN PROGRESS · CONTESTANT #{currentApp.contestantNumber || '—'}</span>
-                  <span>REF: {currentApp.paymentReferenceId || currentApp.payments?.[0]?.gatewayReference || 'PENDING'}</span>
+                  <span>
+                    CONTESTANT #{currentApp?.contestantNumber || paymentBoxState?.contestantNumber || '—'} · PAYMENT UNDER REVIEW
+                  </span>
+                  <span>
+                    REF: {currentApp?.paymentReferenceId || paymentBoxState?.referenceId || 'LOGGED'}
+                  </span>
                 </div>
-                <h3 className="font-serif text-lg font-semibold text-white">
-                  Transfer Proof &amp; Completion Remark Submitted
+                <h3 className="font-serif text-xl sm:text-2xl font-semibold text-white">
+                  {paymentWaitNotice?.title ||
+                    formRules?.waitBannerTitle ||
+                    'Payment Submitted — Please Wait While Your Payment Is Reviewed'}
                 </h3>
                 <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
-                  Your payment receipt and remark are queued with Finance &amp; Administration. As soon as your transfer is confirmed, your application will be automatically submitted, published to the cohort pool, and acknowledged via Outbox &amp; real-time notification.
+                  {paymentWaitNotice?.message ||
+                    formRules?.waitBannerMessage ||
+                    'We heard your submission! Please wait while your payment is reviewed. Meanwhile, check your 50-referral promise and any skipped optional items below.'}
                 </p>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <span className="text-xs font-mono text-amber-200">
+                    Referral Promise: {referralSummary?.verifiedCount ?? 0} / {referralTarget} ({referralsRemaining} left)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      referralSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }
+                    className="btn-amber text-xs"
+                  >
+                    Open Referral Hub &amp; Skipped Items →
+                  </button>
+                </div>
               </div>
             )}
 
             {/* Pre-Submission 15-Minute Payment Box & Final Proof Gate */}
             {!isLocked && (
-              <div className="border-t border-emerald-950/15 dark:border-white/10 pt-5 space-y-5">
+              <div className="space-y-5">
                 {!user.emailVerified ? (
                   <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-center gap-2 text-xs text-[#92400E] dark:text-amber-300">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -4371,7 +4054,7 @@ export function ApplicantWorkspace({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-950/15 dark:border-white/10 pb-3">
                       <div>
                         <div className="text-[11px] font-mono uppercase tracking-wider text-[#92400E] dark:text-amber-300 font-semibold">
-                          Final Payment Check · 15-Minute Rotating Box (200-Slot Pool)
+                          Step 6 · Timed 15-Minute Payment Box (200 Monthly Spots)
                         </div>
                         <h3 className="font-serif text-lg font-semibold text-[#0D1B17] dark:text-white">
                           Draw Random Contestant # (1–200) &amp; Copy Payment Instructions
@@ -4430,7 +4113,7 @@ export function ApplicantWorkspace({
                                 #{String(paymentBoxState.contestantNumber).padStart(3, '0')} / {monthlyCohort?.maxContestants ?? 200}
                               </div>
                               <div className="text-[11px] text-[#2F4942] dark:text-stone-300">
-                                Tier: {answers.entryTier}
+                                Tier: {formatEntryTier(answers.entryTier)}
                               </div>
                             </div>
 
@@ -4516,7 +4199,7 @@ export function ApplicantWorkspace({
                           </div>
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <span className="text-xs text-[#2F4942] dark:text-stone-300">
-                              Upon confirmation, status moves to Pending Payment Approval and auto-publishes once Admin verifies receipt.
+                              On submit, you will hear a confirmation chime, see our Wait notice, and jump to your Referral Hub.
                             </span>
                             <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
                               <button
@@ -4524,7 +4207,7 @@ export function ApplicantWorkspace({
                                 disabled={submittingProof}
                                 className="btn-primary w-full sm:w-auto text-xs"
                               >
-                                {submittingProof ? 'Submitting Proof...' : 'Confirm Transfer & Submit for Approval'}
+                                {submittingProof ? 'Submitting Proof...' : 'Confirm Transfer & Submit'}
                               </button>
                               <button
                                 type="button"
@@ -4546,7 +4229,7 @@ export function ApplicantWorkspace({
           </div>
         )}
 
-        {/* Section Next/Back Controls */}
+        {/* Step Next/Back Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-950/15 dark:border-white/10 pt-4">
           <button
             type="button"
@@ -4554,30 +4237,30 @@ export function ApplicantWorkspace({
             onClick={() => jumpToSection(activeStep - 1)}
             className="btn-secondary text-xs"
           >
-            Previous Section
+            ← Previous Step
           </button>
-          {activeStep < 8 && (
+          {activeStep < 6 && (
             <button
               type="button"
               onClick={() => jumpToSection(activeStep + 1)}
               className="btn-primary text-xs"
             >
-              Next Section
+              Next Step →
             </button>
           )}
         </div>
       </section>
 
-      {/* Community Referral Hub — 50 Nominations Auto-Win 1 Federal Cohort Spot */}
+      {/* Community Referral Hub — 50 Nominations Auto-Spot Promise & Skipped Items */}
       <section ref={referralSectionRef} className="bento-glass rounded-3xl p-6 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-emerald-950/15 dark:border-white/10 pb-4">
           <div className="space-y-1">
             <div className="text-xs font-mono uppercase tracking-wider text-[#92400E] dark:text-amber-300 flex items-center gap-1.5">
               <Users className="w-4 h-4" />
-              Community Uplift &amp; {referralTarget}-Referral Federal Cohort Pathway
+              Referral Promise &amp; {referralTarget}-Referral Auto-Spot Pathway
             </div>
             <h2 className="font-serif text-2xl font-semibold text-[#0D1B17] dark:text-white">
-              Nominate Fellow Builders &amp; Unseen Geniuses
+              Invite Fellow Builders · Track Your {referralTarget}-Referral Promise
             </h2>
           </div>
           <div className="bento-glass-emerald rounded-2xl px-4 py-2.5 text-white text-right">
@@ -4586,10 +4269,51 @@ export function ApplicantWorkspace({
             </div>
             <div className="font-mono text-lg font-bold tabular-nums">
               {referralSummary?.verifiedCount ?? 0} / {referralTarget}
-              {referralSummary?.federalAutoWinUnlocked && ' · AUTO-WIN QUALIFIED'}
+              {referralSummary?.federalAutoWinUnlocked
+                ? ' · 50-REFERRAL PRIORITY UNLOCKED'
+                : ` · ${referralsRemaining} left`}
             </div>
           </div>
         </div>
+
+        <div className="bento-glass-subtle rounded-2xl p-4 text-xs sm:text-sm text-[#2F4942] dark:text-stone-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong className="text-[#0B5335] dark:text-emerald-300">The {referralTarget}-Referral Promise:</strong>{' '}
+            Every applicant who invites {referralTarget} verified builders unlocks 1 guaranteed spot without waiting on lottery luck. You currently have{' '}
+            <strong className="font-mono text-[#92400E] dark:text-amber-300">{referralsRemaining} referrals left</strong>.
+          </span>
+        </div>
+
+        {answers.skippedItems.length > 0 && (
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2 text-xs">
+            <div className="font-semibold text-[#92400E] dark:text-amber-300">
+              Optional Items You Skipped ({answers.skippedItems.length}) — Jump Back Anytime
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {answers.skippedItems.map((item) => {
+                const targetStep =
+                  item.includes('Registration') || item.includes('School ID')
+                    ? 2
+                    : item.includes('Budget') || item.includes('Referee')
+                      ? 3
+                      : 4;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => {
+                      jumpToSection(targetStep, true);
+                      wizardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="btn-secondary !min-h-8 !py-1 !px-3 text-xs"
+                  >
+                    Finish {item} (Step {targetStep}) →
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="w-full h-2.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
           <div
@@ -4649,7 +4373,7 @@ export function ApplicantWorkspace({
             {!referralSummary || referralSummary.referrals.length === 0 ? (
               <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
                 Share your referral code above or invite elders, widows, rural inventors, and
-                schools directly. Reaching {referralTarget} referrals unlocks 1 guaranteed Federal Cohort spot.
+                schools directly. Reaching {referralTarget} referrals unlocks 1 guaranteed Priority Spot.
               </p>
             ) : (
               <div className="max-h-44 overflow-y-auto divide-y divide-emerald-950/10 dark:divide-white/10 text-xs">
@@ -4688,7 +4412,7 @@ export function ApplicantWorkspace({
           </div>
         ) : applications.length === 0 ? (
           <div className="py-6 text-xs text-[#2F4942] dark:text-stone-300">
-            Start typing in Section 1 above to auto-create your autosaved draft.
+            Start typing in Step 1 above to auto-create your autosaved draft.
           </div>
         ) : (
           <div className="divide-y divide-emerald-950/10 dark:divide-white/10">
@@ -4718,15 +4442,15 @@ export function ApplicantWorkspace({
                         )}
                         <span aria-hidden="true">·</span>
                         <span className="text-[#0B5335] dark:text-emerald-300 font-semibold">
-                          {appItem.entryTier || 'INDIVIDUAL'} · {appItem.track}
+                          {formatEntryTier(appItem.entryTier)} · {appItem.track === 'SCHOOL' ? 'School' : 'Business'}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>Status: {appItem.status}</span>
+                        <span>Status: {formatAppStatus(appItem.status)}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Payment: {appItem.paymentStatus}</span>
+                        <span>Payment: {formatPayStatus(appItem.paymentStatus)}</span>
                         <span aria-hidden="true">·</span>
                         <span className="text-[#92400E] dark:text-amber-300 font-semibold">
-                          Payout: {payoutStage}
+                          Payout: {formatPayoutStage(payoutStage)}
                         </span>
                       </div>
                       <div className="font-medium text-sm text-[#0D1B17] dark:text-white flex items-center gap-2">
@@ -4753,16 +4477,13 @@ export function ApplicantWorkspace({
                       </div>
                       {appItem.screeningReason && (
                         <div className="text-xs text-[#2F4942] dark:text-stone-300">
-                          Review Feedback &amp; Correction Note: {appItem.screeningReason}
+                          Review Note: {appItem.screeningReason}
                         </div>
                       )}
                       {appItem.virtualAccountNumber && (
                         <div className="text-xs font-mono text-[#0B5335] dark:text-emerald-300">
-                          Assigned Clearing Corridor: {appItem.virtualBankName || virtualBank.name}{' '}
+                          Checkout Account: {appItem.virtualBankName || virtualBank.name}{' '}
                           · {appItem.virtualAccountNumber}
-                          {appItem.assignedPaymentMethod
-                            ? ` (${appItem.assignedPaymentMethod})`
-                            : ''}
                         </div>
                       )}
                       {appItem.secondChanceGranted && (
@@ -4802,8 +4523,8 @@ export function ApplicantWorkspace({
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           {rerollingAppId === appItem.id
-                            ? 'Rerolling...'
-                            : `Reroll Next Month (₦${feeDefaults.reroll.toLocaleString()})`}
+                            ? 'Activating...'
+                            : `Re-Enter Next Month (₦${feeDefaults.reroll.toLocaleString()})`}
                         </button>
                       )}
 
@@ -4824,13 +4545,7 @@ export function ApplicantWorkspace({
                         </span>
                       ) : (
                         <span className="text-xs font-mono text-[#2F4942] dark:text-stone-300">
-                          {appItem.status === 'DRAFT'
-                            ? 'Autosaved Draft'
-                            : appItem.status === 'PAYMENT_PENDING'
-                              ? 'Pending Payment Approval'
-                              : appItem.status === 'SUBMITTED'
-                                ? 'In Screening Queue'
-                                : appItem.status}
+                          {formatAppStatus(appItem.status)}
                         </span>
                       )}
                     </div>
@@ -4853,7 +4568,11 @@ export function ApplicantWorkspace({
                               : 'border-emerald-950/15 dark:border-white/10 text-[#2F4942] dark:text-stone-400'
                           }`}
                         >
-                          {stepName}
+                          {stepName === 'COMPLETED'
+                            ? 'Completed'
+                            : stepName === 'VERIFIED'
+                              ? 'Verified'
+                              : 'Processing'}
                         </div>
                       );
                     })}

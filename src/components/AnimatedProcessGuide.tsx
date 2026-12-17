@@ -23,10 +23,10 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     countryBranch: 'Nigeria · Abuja HQ',
     track: 'BUSINESS',
     priorityWindow: 'Women-Led Clean Energy',
-    verification: 'KYC & Bank Verified',
+    verification: 'Identity & Bank Verified',
     rubricScore: 94,
     referralsCount: 14,
-    status: 'DISBURSED',
+    status: 'Award Disbursed',
     awardAmount: 'NGN 12,000,000',
     awardDate: '08 Nov 2026',
   },
@@ -39,7 +39,7 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     verification: 'Identity & Coop Verified',
     rubricScore: 92,
     referralsCount: 19,
-    status: 'DISBURSED',
+    status: 'Award Disbursed',
     awardAmount: 'NGN 8,500,000',
     awardDate: '19 Oct 2026',
   },
@@ -52,7 +52,7 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     verification: 'Accreditation Verified',
     rubricScore: 91,
     referralsCount: 11,
-    status: 'DISBURSED',
+    status: 'Award Disbursed',
     awardAmount: 'NGN 6,000,000',
     awardDate: '29 Oct 2026',
   },
@@ -61,11 +61,11 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     recipientOrEntity: 'Kigali Merchant Dispatch Ltd',
     countryBranch: 'Rwanda · Nairobi Arm',
     track: 'BUSINESS',
-    priorityWindow: '50-Referral Federal Spot',
-    verification: 'KYC & Bank Verified',
+    priorityWindow: '50-Referral Auto-Spot',
+    verification: 'Identity & Bank Verified',
     rubricScore: 89,
     referralsCount: 51,
-    status: 'FEDERAL AUTO-WIN',
+    status: '50-Referral Auto-Spot',
     awardAmount: 'NGN 10,000,000',
     awardDate: '14 Nov 2026',
   },
@@ -75,10 +75,10 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     countryBranch: 'UK / Ghana · London Arm',
     track: 'BUSINESS',
     priorityWindow: 'Diaspora Impact Bridge',
-    verification: 'KYC & Clinical Verified',
+    verification: 'Identity & Clinical Verified',
     rubricScore: 90,
     referralsCount: 8,
-    status: 'COMPLETED',
+    status: 'Completed',
     awardAmount: 'NGN 11,500,000',
     awardDate: '04 Oct 2026',
   },
@@ -91,7 +91,7 @@ const LIVE_LEDGER_ROWS: LedgerPreviewRow[] = [
     verification: 'School Registry Verified',
     rubricScore: 93,
     referralsCount: 22,
-    status: 'DISBURSED',
+    status: 'Award Disbursed',
     awardAmount: 'NGN 5,500,000',
     awardDate: '04 Mar 2026',
   },
@@ -132,7 +132,7 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
                 Guided Interactive Walkthrough
               </div>
               <h3 className="font-serif text-2xl font-semibold text-[#0D1B17] dark:text-white mt-0.5">
-                How the 8-Stage Award Recording Works
+                How the 5-Step Award Process Works
               </h3>
             </div>
             <div className="flex items-center gap-1.5">
@@ -164,7 +164,7 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
             className="carousel-anim-slide bento-glass-emerald rounded-2xl p-5 space-y-3"
           >
             <div className="flex items-center justify-between text-xs font-mono text-emerald-200">
-              <span>STAGE 0{currentStep.step} OF 08</span>
+              <span>STEP 0{currentStep.step} OF 0{howItWorksSteps.length}</span>
               <span className="text-amber-300 tabular-nums font-semibold">
                 {Math.round(((activeStep + 1) / howItWorksSteps.length) * 100)}% COMPLETE
               </span>
@@ -179,8 +179,8 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
             </div>
           </div>
 
-          {/* Clickable 8-Step Sequence Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Clickable 6-Step Sequence Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {howItWorksSteps.map((s, idx) => (
               <button
                 key={s.step}
@@ -209,14 +209,14 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
         <div className="pt-3 border-t border-emerald-950/12 dark:border-white/12 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1.5 text-xs text-[#0B5335] dark:text-emerald-300 font-semibold">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            Gmail + KYC verified first → 15-Min Box → Auto-Publish
+            5 Simple Steps → Step 6 Payment → Instant Referral Hub
           </div>
           <button
             type="button"
             onClick={onApplyClick}
             className="btn-primary !min-h-9 !px-4 !py-1.5 !text-xs"
           >
-            Begin Stage 1 Now →
+            Start Step 1 Now →
           </button>
         </div>
       </div>
@@ -227,10 +227,10 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-mono font-semibold uppercase tracking-widest text-[#0B5335] dark:text-emerald-300">
-                Audited Cohort Result Sheet
+                Verified Awards Register
               </div>
               <h3 className="font-serif text-2xl font-semibold text-[#0D1B17] dark:text-white mt-0.5">
-                Live Verification &amp; Disbursement Ledger
+                Recent Approved Grant Awards
               </h3>
             </div>
             <button
@@ -289,8 +289,8 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
         </div>
 
         <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-          Click any ledger row to open the full verified spreadsheet view showing priority track
-          windows, interview clearance outcomes, referral auto-win tallies, and settlement dates.
+          Click any award record above to open the full verified summary showing priority track
+          windows, verification outcomes, referral auto-spot tallies, and award dates.
         </p>
       </div>
 
@@ -317,7 +317,7 @@ export function AnimatedProcessGuide({ onApplyClick }: AnimatedProcessGuideProps
                 Back
               </button>
               <div className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0B5335] dark:text-emerald-300">
-                Audited Cohort Result Spreadsheet
+                Verified Grant Awards Summary
               </div>
               <button
                 type="button"

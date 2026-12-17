@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
 import { apiFetch } from '../api.ts';
 import { defaultPaymentClearingConfig } from '../lib/sim/config.ts';
 import {
@@ -8,11 +8,13 @@ import {
   PublicRoutePath,
   TrackType,
 } from '../types.ts';
+import { FeedbackToast } from './FeedbackToast.tsx';
 
 interface EligibilityCheckPageProps {
   africanCountries: string[];
   paymentConfig?: PaymentClearingConfig;
   onNavigate: (path: PublicRoutePath) => void;
+  onBack?: () => void;
   onPassToPortal: (seed: EligibilitySeedData) => void;
 }
 
@@ -20,6 +22,7 @@ export function EligibilityCheckPage({
   africanCountries,
   paymentConfig,
   onNavigate,
+  onBack,
   onPassToPortal,
 }: EligibilityCheckPageProps) {
   const [country, setCountry] = useState('Nigeria');
@@ -75,29 +78,33 @@ export function EligibilityCheckPage({
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
-      <div className="bento-glass rounded-3xl p-6 sm:p-8 space-y-2.5">
-        <div className="text-xs font-mono font-semibold uppercase tracking-widest text-[#92400E] dark:text-amber-300">
-          Free Pre-Application Check · No Account Required
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="bento-glass rounded-3xl p-6 sm:p-8 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => (onBack ? onBack() : onNavigate('/'))}
+            className="btn-secondary !min-h-8 !px-3 !py-1 !text-xs"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back
+          </button>
+          <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#92400E] dark:text-amber-300">
+            Free Pre-Application Check · No Account Required
+          </span>
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0D1B17] dark:text-white">
           African Grant Eligibility Verification
         </h1>
         <p className="text-sm text-[#2F4942] dark:text-stone-300 max-w-2xl leading-relaxed">
-          Confirm whether your country of citizenship or operation, age, applicant category, and
-          selected track satisfy the Pan-African Grant Foundation rules across continental Africa
-          and our global diaspora hubs before creating an account.
+          Confirm quickly that your country, age bracket, and selected track match Foundation guidelines before starting our streamlined 5-step form.
         </p>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-red-400/50 bg-red-50/90 dark:bg-red-950/50 px-5 py-3.5 text-xs text-red-900 dark:text-red-200"
-        >
-          {error}
-        </div>
-      )}
+      <FeedbackToast
+        feedback={error ? { type: 'err', text: error } : null}
+        onDismiss={() => setError(null)}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
@@ -166,8 +173,8 @@ export function EligibilityCheckPage({
                   }}
                   className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
                 >
-                  <option value="BUSINESS">BUSINESS TRACK (35 Monthly Slots · 200 Pool)</option>
-                  <option value="SCHOOL">SCHOOL TRACK (15 Monthly Slots · 200 Pool)</option>
+                  <option value="BUSINESS">BUSINESS TRACK (35 Monthly Winners · 200 Spots Max)</option>
+                  <option value="SCHOOL">SCHOOL TRACK (15 Monthly Winners · 200 Spots Max)</option>
                 </select>
               </div>
             </div>
@@ -182,13 +189,13 @@ export function EligibilityCheckPage({
                 className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
               >
                 <option value="REGISTERED_BUSINESS">
-                  Registered African Business (RC / Corporate Bank)
+                  Registered African Business or Trade Venture
                 </option>
                 <option value="STUDENT_OR_SCHOOL">
-                  Accredited School / Enrolled Student Innovator
+                  School, Academy, or Student Innovator
                 </option>
                 <option value="UNREGISTERED_INDIVIDUAL">
-                  Unregistered Individual (No Corporate/School Entity)
+                  Sole Founder / Community Builder (No RC Required)
                 </option>
               </select>
             </div>
@@ -201,8 +208,7 @@ export function EligibilityCheckPage({
                 className="mt-0.5 accent-[#0B5335] dark:accent-emerald-400"
               />
               <span className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                I confirm my answers are truthful and understand that non-African entities and
-                personal bank accounts are strictly rejected during compliance screening.
+                I confirm my answers are truthful and that this venture or school serves African or diaspora communities.
               </span>
             </label>
           </div>
@@ -220,13 +226,13 @@ export function EligibilityCheckPage({
           {!result ? (
             <div className="bento-glass rounded-3xl p-6 space-y-3">
               <div className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0B5335] dark:text-emerald-300">
-                Automated Rules Screened
+                Simple Eligibility Guidelines
               </div>
               <ul className="space-y-2.5 text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                <li>1. Citizenship &amp; operation within the 54 African Union states.</li>
+                <li>1. Citizenship or operations within any of the 54 African Union states.</li>
                 <li>2. Minimum age (18+ for Business founders; 16+ for School track).</li>
-                <li>3. Track alignment (Registered Corporate Entity vs. Accredited School/Student).</li>
-                <li>4. Explicit compliance &amp; anti-fraud consent acknowledgement.</li>
+                <li>3. Clear venture or education goal (no heavy RC or tax paperwork required).</li>
+                <li>4. Explicit honest participation confirmation.</li>
               </ul>
             </div>
           ) : result.eligible ? (
@@ -287,7 +293,7 @@ export function EligibilityCheckPage({
               200-Slot Monthly Contest &amp; Fee Return Charter
             </div>
             <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-              Entry requires a one-time commitment (<strong className="text-[#0D1B17] dark:text-white">₦5,000 Individual → ₦5M grant</strong> or <strong className="text-[#0D1B17] dark:text-white">₦20,000 Team · 4–10 members</strong>) inside a rotating 15-minute payment box. All 50 monthly winners (announced 25th) receive full fee refund + 1-week entrepreneurship tour. Reroll any following month for ₦1,500.
+              Entry requires a one-time commitment (<strong className="text-[#0D1B17] dark:text-white">₦5,000 Individual → ₦5M grant</strong> or <strong className="text-[#0D1B17] dark:text-white">₦20,000 Team · 4–10 members</strong>) inside a protected 15-minute payment box. All 50 monthly winners (announced 25th) receive full fee refund + 1-week entrepreneurship tour. Returning applicants can re-enter next month for ₦1,500.
             </p>
             <div className="space-y-1.5 pt-2 border-t border-emerald-950/15 dark:border-white/12">
               {activeOptions.slice(0, 4).map((opt) => (
@@ -304,7 +310,7 @@ export function EligibilityCheckPage({
               onClick={() => onNavigate('/legal/refund-policy')}
               className="btn-secondary w-full !text-xs !px-4 !py-2"
             >
-              Read Refund, Reroll &amp; Account Rotation Policy
+              Read Refund, Re-Entry &amp; Account Protection Policy
             </button>
           </div>
         </div>

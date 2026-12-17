@@ -4,6 +4,7 @@ import { signInWithPopup } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase.ts';
 import { apiFetch, setAuthToken } from '../api.ts';
 import { AuthUser } from '../types.ts';
+import { FeedbackToast } from './FeedbackToast.tsx';
 
 interface AuthGateProps {
   hasSuperAdmin: boolean;
@@ -19,8 +20,9 @@ export function AuthGate({
   onAuthenticated,
 }: AuthGateProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'claim'>(initialMode || 'login');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('+234');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -46,8 +48,9 @@ export function AuthGate({
         }>('/api/auth/register', {
           method: 'POST',
           body: JSON.stringify({
+            fullName: fullName.trim() || undefined,
             email,
-            phone,
+            phone: phone.trim() || undefined,
             password,
             referralCode: referralCode.trim() || undefined,
           }),
@@ -98,7 +101,7 @@ export function AuthGate({
         <div className="space-y-2 border-b border-emerald-950/15 dark:border-white/12 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-mono uppercase tracking-widest text-[#92400E] dark:text-amber-300 font-semibold">
-              Official Portal Access
+              Grant Portal Access
             </span>
             <button
               type="button"
@@ -112,11 +115,13 @@ export function AuthGate({
             {mode === 'claim'
               ? 'Claim Initial Super Admin'
               : mode === 'register'
-                ? 'Create Applicant Account'
+                ? 'Quick Account Sign-Up'
                 : 'Sign In to Grant Portal'}
           </h2>
           <p className="text-sm text-[#2F4942] dark:text-stone-300 leading-relaxed">
-            New applicants register an account or verify instantly with Gmail, complete KYC identity details, and submit directly into the 200-seat monthly merit pool.
+            {mode === 'register'
+              ? 'Create your account in seconds with your email or Google account—then finish your 5 simple application steps.'
+              : 'Sign in with your email or Google account to continue your application or track your status and referrals.'}
           </p>
         </div>
 
@@ -167,26 +172,37 @@ export function AuthGate({
           )}
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-red-400/50 bg-red-50/90 dark:bg-red-950/50 px-4 py-3 text-sm text-red-900 dark:text-red-200"
-          >
-            {error}
-          </div>
-        )}
+        <FeedbackToast
+          feedback={error ? { type: 'err', text: error } : null}
+          onDismiss={() => setError(null)}
+        />
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <div>
+              <label className="block text-sm font-semibold text-[#0D1B17] dark:text-stone-100 mb-1.5">
+                Full Name
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Amina Adeyemi"
+                className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+            </div>
+          )}
+
           <div>
             <label className="block text-sm font-semibold text-[#0D1B17] dark:text-stone-100 mb-1.5">
-              Official Email Address
+              Email Address
             </label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="founder@enterprise.org"
+              placeholder="you@gmail.com"
               className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
@@ -194,48 +210,48 @@ export function AuthGate({
           {(mode === 'register' || mode === 'claim') && (
             <div>
               <label className="block text-sm font-semibold text-[#0D1B17] dark:text-stone-100 mb-1.5">
-                African / Diaspora Mobile Number (with country code)
+                {mode === 'register' ? 'Phone / WhatsApp Number (Optional)' : 'Admin Phone Number'}
               </label>
               <input
                 type="tel"
-                required={mode === 'register'}
+                required={mode === 'claim'}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+2348012345678"
+                placeholder="+2348012345678 (or skip for now)"
                 className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono"
-              />
-            </div>
-          )}
-
-          {mode === 'register' && (
-            <div>
-              <label className="block text-sm font-semibold text-[#0D1B17] dark:text-stone-100 mb-1.5">
-                Community Referral Code (Optional · 50 Verified Referrals Unlock Auto-Spot)
-              </label>
-              <input
-                type="text"
-                value={referralCode}
-                onChange={(e) => setReferralCode(e.target.value)}
-                placeholder="PAEEGF-..."
-                className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase"
               />
             </div>
           )}
 
           <div>
             <label className="block text-sm font-semibold text-[#0D1B17] dark:text-stone-100 mb-1.5">
-              Password (minimum 8 characters)
+              Password {mode === 'register' ? '(at least 6 characters)' : ''}
             </label>
             <input
               type="password"
               required
-              minLength={8}
+              minLength={mode === 'register' ? 6 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter account password"
+              placeholder={mode === 'register' ? 'Create a password (6+ characters)' : 'Enter your password'}
               className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
+
+          {mode === 'register' && (
+            <div>
+              <label className="block text-xs font-medium text-[#2F4942] dark:text-stone-300 mb-1.5">
+                Referral Code (Optional)
+              </label>
+              <input
+                type="text"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value)}
+                placeholder="PAEEGF-... (leave blank if none)"
+                className="w-full glass-input rounded-xl px-3.5 py-2 text-sm font-mono uppercase"
+              />
+            </div>
+          )}
 
           <button
             type="submit"
@@ -243,23 +259,26 @@ export function AuthGate({
             className="btn-primary w-full !py-3.5 !text-sm"
           >
             {loading
-              ? 'Processing...'
+              ? 'Please wait...'
               : mode === 'claim'
                 ? 'Initialize Super Admin Account'
                 : mode === 'register'
-                  ? 'Create Applicant Account & Continue'
+                  ? 'Create Free Account & Start'
                   : 'Sign In to Portal'}
           </button>
         </form>
 
         <div className="pt-4 border-t border-emerald-950/15 dark:border-white/12 space-y-3">
+          <div className="text-center text-xs text-[#2F4942] dark:text-stone-400 font-medium">
+            Or sign in instantly with 1 click
+          </div>
           <button
             type="button"
             disabled={loading}
             onClick={handleGoogleSignIn}
             className="btn-secondary w-full !py-3 !text-xs sm:!text-sm"
           >
-            Continue with Gmail / Google Verification
+            Continue with Google / Gmail
           </button>
         </div>
       </div>
@@ -276,28 +295,28 @@ export function AuthGate({
           <div className="bento-glass-subtle rounded-2xl p-4 space-y-1">
             <div className="font-mono font-semibold text-[#92400E] dark:text-amber-300 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              Step 1 · Email &amp; KYC
+              Step 1 · Email &amp; Profile
             </div>
             <p className="text-[#2F4942] dark:text-stone-300 leading-relaxed">
-              Verify your Gmail/email and save personal KYC &amp; bank details.
+              Sign in with email or Gmail and choose how you wish to be addressed.
             </p>
           </div>
           <div className="bento-glass-subtle rounded-2xl p-4 space-y-1">
             <div className="font-mono font-semibold text-[#0B5335] dark:text-emerald-300 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              Step 2 · Individual / Team
+              Step 2 · 5 Quick Steps
             </div>
             <p className="text-[#2F4942] dark:text-stone-300 leading-relaxed">
-              Complete 7 guided proposal stages individually (₦5k) or as a 4–10 team (₦20k).
+              Complete 5 simple form steps (50 words minimum story) individually (₦5k) or as a team (₦20k).
             </p>
           </div>
           <div className="bento-glass-subtle rounded-2xl p-4 space-y-1">
             <div className="font-mono font-semibold text-[#0B5335] dark:text-emerald-300 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              Step 3 · Slot 1–200 &amp; Publish
+              Step 3 · Pay &amp; Referrals
             </div>
             <p className="text-[#2F4942] dark:text-stone-300 leading-relaxed">
-              Draw your contestant number, clear within 15 mins, and auto-publish your entry.
+              Submit Step 6 payment inside the 15-min box and track your 50-referral auto-spot progress.
             </p>
           </div>
         </div>

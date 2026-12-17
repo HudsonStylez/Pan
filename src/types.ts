@@ -53,6 +53,7 @@ export interface AuthUser {
   id: number;
   email: string;
   phone: string | null;
+  fullName?: string | null;
   role: UserRole;
   emailVerified: boolean;
   phoneVerified: boolean;
@@ -61,6 +62,29 @@ export interface AuthUser {
   allowedRoutes?: string[];
   avatarUrl?: string | null;
   createdAt?: string;
+  // Enriched CRM fields populated for Admin User Directory
+  pronoun?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  preferredContact?: string | null;
+  whatsappNumber?: string | null;
+  entityName?: string | null;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountName?: string | null;
+  applicationsCount?: number;
+  latestAppId?: number | null;
+  latestTrack?: TrackType | null;
+  latestStatus?: string | null;
+  latestPaymentStatus?: string | null;
+  latestContestantNumber?: number | null;
+  latestEntryTier?: EntryTier | null;
+  latestProjectTitle?: string | null;
+  latestExpectedGrantAmount?: number | null;
+  referralsCount?: number;
+  referralsRemaining?: number;
+  unreadSupportCount?: number;
 }
 
 export interface Cycle {
@@ -335,6 +359,21 @@ export interface UserNotification {
   createdAt: string;
 }
 
+export interface EmailTemplateItem {
+  subject: string;
+  body: string;
+}
+
+export type EmailTemplatesSetting = Record<string, EmailTemplateItem>;
+
+export interface FormRulesSetting {
+  minStoryWords: number;
+  maxContestants: number;
+  allowSkipOptional: boolean;
+  waitBannerTitle: string;
+  waitBannerMessage: string;
+}
+
 export interface PublicBootstrapData {
   cycles: Cycle[];
   upcomingCycle?: Cycle | null;
@@ -354,6 +393,8 @@ export interface PublicBootstrapData {
     carousel_slides?: { items: CarouselSlideItem[]; defaultTransition?: CarouselTransitionMode };
     faq_entries?: { items: FaqSettingItem[] };
     payment_clearing_config?: PaymentClearingConfig;
+    email_templates?: EmailTemplatesSetting;
+    form_rules?: FormRulesSetting;
   };
   africanCountries: string[];
   hasSuperAdmin: boolean;

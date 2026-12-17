@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, ImagePlus, Minimize2, Send, X } from 'lucide-react';
 import { apiFetch } from '../api.ts';
 import { AuthUser, SupportMessage } from '../types.ts';
+import { FeedbackToast } from './FeedbackToast.tsx';
 
 interface SupportChatWidgetProps {
   user: AuthUser | null;
@@ -198,7 +199,7 @@ export function SupportChatWidget({
             {messages.length === 0 ? (
               <div className="rounded-2xl bento-glass-subtle p-3.5 text-xs text-[#2F4942] dark:text-stone-300 space-y-1">
                 <p className="font-semibold text-[#0D1B17] dark:text-white">
-                  Need help with KYC, Team Entry, or the 15-min Payment Box?
+                  Need help with your Application, Team Entry, or Payment Box?
                 </p>
                 <p>
                   Send a message directly to the Programme Administration team. When resolved, click minimize to collapse back into the cloud icon.
@@ -241,11 +242,10 @@ export function SupportChatWidget({
             <div ref={listEndRef} />
           </div>
 
-          {error && (
-            <div className="px-3.5 py-2 text-[11px] bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-200 border-t border-red-400/30">
-              {error}
-            </div>
-          )}
+          <FeedbackToast
+            feedback={error ? { type: 'err', text: error } : null}
+            onDismiss={() => setError(null)}
+          />
 
           <form
             onSubmit={handleSend}
@@ -296,7 +296,7 @@ export function SupportChatWidget({
           title={hasUnreadAlert ? 'New support message / alert!' : 'Foundation Support Cloud'}
           className={`relative w-13 h-13 rounded-full flex items-center justify-center shadow-xl border transition-all cursor-pointer ${
             hasUnreadAlert
-              ? 'bg-red-600 border-red-400 text-white ring-4 ring-red-500/45 animate-pulse hover:bg-red-700'
+              ? 'bg-red-600 border-red-300 text-white ring-4 ring-red-400/75 hover:bg-red-700'
               : 'bg-[#0B5335] border-emerald-700/40 dark:bg-emerald-500 dark:border-emerald-300/40 text-white dark:text-slate-950 hover:scale-105'
           }`}
         >

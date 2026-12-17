@@ -52,6 +52,8 @@ import {
 } from '../types.ts';
 import { AnimatedProcessGuide } from './AnimatedProcessGuide.tsx';
 import { CelebrationCarousel } from './CelebrationCarousel.tsx';
+import { CollaborationShowcaseStrip, PartnerLogoRenderer } from './CollaboratorLogos.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 import { getCycleCountdown } from './TrustBar.tsx';
 import { WinnerStoryModal } from './WinnerStoryModal.tsx';
 
@@ -183,9 +185,10 @@ function FoundersConnectionTreeBlock({
         >
           <div className="flex items-center gap-4">
             {root.imageUrl && (
-              <img
+              <ResilientImage
                 src={root.imageUrl}
                 alt={root.name}
+                fallbackLabel={root.name}
                 className="w-16 h-16 rounded-2xl object-cover border border-white/25 shrink-0"
               />
             )}
@@ -233,9 +236,10 @@ function FoundersConnectionTreeBlock({
             >
               <div className="flex items-center gap-3">
                 {node.imageUrl && (
-                  <img
+                  <ResilientImage
                     src={node.imageUrl}
                     alt={node.name}
+                    fallbackLabel={node.name}
                     className="w-12 h-12 rounded-xl object-cover border border-emerald-950/15 dark:border-white/15 shrink-0"
                   />
                 )}
@@ -283,9 +287,10 @@ function FoundersConnectionTreeBlock({
               >
                 <div className="flex items-center gap-3">
                   {node.imageUrl && (
-                    <img
+                    <ResilientImage
                       src={node.imageUrl}
                       alt={node.name}
+                      fallbackLabel={node.name}
                       className="w-12 h-12 rounded-xl object-cover border border-emerald-950/15 dark:border-white/15 bg-white shrink-0"
                     />
                   )}
@@ -344,7 +349,7 @@ function FoundersConnectionTreeBlock({
       <div className="bento-glass-subtle rounded-2xl p-5 sm:p-6 space-y-2 border border-emerald-950/18 dark:border-emerald-500/25">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
           <span className="text-[#0B5335] dark:text-emerald-300 font-semibold uppercase">
-            Selected Node · {focusedNode.name} ({focusedNode.title})
+            Featured Partner / Leader · {focusedNode.name} ({focusedNode.title})
           </span>
           <span className="text-[#92400E] dark:text-amber-300 font-semibold">{focusedNode.location}</span>
         </div>
@@ -368,9 +373,13 @@ function SponsorCard({
   onSponsorInspect: (s: Sponsor) => void;
 }) {
   const isAnchor = sponsor.linkUrl.startsWith('#');
+  const lowerName = sponsor.name.toLowerCase();
   const isFeatured =
-    sponsor.name.toLowerCase().includes('dangote') ||
-    sponsor.name.toLowerCase().includes('google');
+    lowerName.includes('dangote') ||
+    lowerName.includes('google') ||
+    lowerName.includes('humanitarian') ||
+    lowerName.includes('human affairs') ||
+    lowerName.includes('federal government');
 
   return (
     <a
@@ -383,7 +392,7 @@ function SponsorCard({
           onSponsorInspect(sponsor);
         }
       }}
-      className={`group rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all ${
+      className={`group h-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all ${
         isFeatured
           ? 'bento-glass-emerald hover:border-amber-300/70'
           : 'bento-glass hover:border-[#0B5335]/55 dark:hover:border-emerald-400/50'
@@ -391,14 +400,7 @@ function SponsorCard({
     >
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="w-12 h-12 rounded-xl overflow-hidden border border-emerald-950/15 dark:border-white/20 bg-white/95 shrink-0">
-            <img
-              src={sponsor.logoUrl}
-              alt={`${sponsor.name} emblem`}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <PartnerLogoRenderer sponsor={sponsor} compact />
           <ArrowUpRight
             className={`w-4 h-4 shrink-0 transition-colors ${
               isFeatured
@@ -460,7 +462,7 @@ function WinnerCard({
 
   if (isAnonymizedPending) {
     return (
-      <article className="bento-glass-subtle rounded-3xl overflow-hidden flex flex-col justify-between">
+      <article className="bento-glass-subtle h-full rounded-3xl overflow-hidden flex flex-col justify-between">
         <div>
           <div className="aspect-[4/3] bg-amber-950/6 dark:bg-amber-950/30 border-b border-emerald-950/12 dark:border-white/10 flex flex-col items-center justify-center p-6 text-center space-y-2">
             <ShieldCheck className="w-8 h-8 text-[#92400E] dark:text-amber-300" />
@@ -490,7 +492,7 @@ function WinnerCard({
           </div>
         </div>
         <div className="px-6 pb-5 pt-3 text-xs font-mono text-[#78350F] dark:text-amber-300 border-t border-emerald-950/12 dark:border-white/10">
-          Status: {winner.mediaStatus || 'PENDING_MEDIA'} · Identity Protected
+          Status: Awaiting Story Consent · Identity Protected
         </div>
       </article>
     );
@@ -499,14 +501,14 @@ function WinnerCard({
   return (
     <article
       onClick={() => onOpenStory(winner)}
-      className="group bento-glass rounded-3xl overflow-hidden flex flex-col justify-between hover:border-[#0B5335]/60 dark:hover:border-emerald-400/60 transition-all cursor-pointer"
+      className="group bento-glass h-full rounded-3xl overflow-hidden flex flex-col justify-between hover:border-[#0B5335]/60 dark:hover:border-emerald-400/60 transition-all cursor-pointer"
     >
       <div>
         <div className="aspect-[4/3] bg-emerald-950/8 dark:bg-white/5 overflow-hidden border-b border-emerald-950/12 dark:border-white/10 relative">
-          <img
+          <ResilientImage
             src={winner.photoUrl}
             alt={`${winner.publicName} — ${winner.businessName}`}
-            referrerPolicy="no-referrer"
+            fallbackLabel={winner.publicName}
             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
           />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent p-3 flex items-center justify-between gap-2">
@@ -573,28 +575,27 @@ function WinnerCard({
   );
 }
 
-function ClearingRailsMatrix({ clearing }: { clearing: PaymentClearingConfig }) {
+function PublicClearingOverview({ clearing }: { clearing: PaymentClearingConfig }) {
   const activeOptions = (clearing.paymentOptions || []).filter((o) => o.active);
-  const activeAccounts = (clearing.rotatingAccounts || []).filter((a) => a.active);
 
   return (
     <div className="bento-glass rounded-3xl p-6 sm:p-7 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-950/15 dark:border-white/12 pb-4">
         <div>
           <div className="text-xs font-mono font-semibold uppercase tracking-wider text-[#92400E] dark:text-amber-300">
-            Security Account Rotation ({clearing.rotationMode})
+            Protected 15-Minute Checkout Box
           </div>
           <h2 className="font-serif text-2xl font-semibold text-[#0D1B17] dark:text-white mt-0.5">
-            Official Clearing Options &amp; Rotating Treasury Accounts
+            Accepted Payment Channels &amp; Security Overview
           </h2>
         </div>
         <span className="text-xs font-mono font-semibold text-[#0B5335] dark:text-emerald-300 tabular-nums">
-          {activeOptions.length} Active Methods · {activeAccounts.length} Active Corridors
+          {activeOptions.length} Approved Channels
         </span>
       </div>
 
       <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-        {clearing.rotationNotice} {clearing.securityPolicyNote}
+        {clearing.securityPolicyNote} To protect every applicant from third-party spoofing, your exact settlement account number and Reference ID are generated privately inside your portal&apos;s Step 6 15-minute checkout box.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -612,43 +613,6 @@ function ClearingRailsMatrix({ clearing }: { clearing: PaymentClearingConfig }) 
             </div>
           </div>
         ))}
-      </div>
-
-      <div className="overflow-x-auto bento-glass-subtle rounded-2xl">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-emerald-950/15 dark:border-white/12 text-[#2F4942] dark:text-stone-300">
-            <tr>
-              <th className="px-4 py-3">Corridor Label</th>
-              <th className="px-4 py-3">Settlement Bank</th>
-              <th className="px-4 py-3">Account Name</th>
-              <th className="px-4 py-3">Account Number</th>
-              <th className="px-4 py-3">Routing / SWIFT</th>
-              <th className="px-4 py-3">Currency</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-emerald-950/10 dark:divide-white/10 font-mono">
-            {activeAccounts.map((acc) => (
-              <tr key={acc.id}>
-                <td className="px-4 py-3 font-sans font-semibold text-[#0D1B17] dark:text-white">
-                  {acc.label}
-                </td>
-                <td className="px-4 py-3 font-sans text-[#2F4942] dark:text-stone-300">
-                  {acc.bankName}
-                </td>
-                <td className="px-4 py-3 font-sans text-[#0D1B17] dark:text-stone-200">
-                  {acc.accountName}
-                </td>
-                <td className="px-4 py-3 text-[#0B5335] dark:text-emerald-300 font-semibold tabular-nums">
-                  {acc.accountNumber}
-                </td>
-                <td className="px-4 py-3 text-[#2F4942] dark:text-stone-400">
-                  {acc.swiftOrRouting}
-                </td>
-                <td className="px-4 py-3 text-[#92400E] dark:text-amber-300 font-semibold">{acc.currency}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );
@@ -743,8 +707,8 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
     subhead:
       'Get the opportunity to realize the rights the world never let you realize. Apply free across our African continental hubs and global diaspora arms.',
     primaryCta: 'Start Free Application',
-    captionLabel: `${legal.rcNumber} · Co-Backed by Aliko Dangote Philanthropy & Google Africa`,
-    captionText: 'Profile verification first, rotating treasury protection, and milestone awards.',
+    captionLabel: 'Co-Backed by Aliko Dangote Philanthropy & Google Africa',
+    captionText: '5 simple steps, rotating treasury protection, and monthly awards.',
   };
 
   const liveFaqs =
@@ -788,7 +752,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             <div className="bento-glass rounded-3xl px-5 py-4 sm:px-8 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#92400E] dark:text-amber-300 font-semibold">
-                  OFFICIAL CONTINENTAL &amp; DIASPORA ENDOWMENT · {legal.rcNumber}
+                  OFFICIAL CONTINENTAL &amp; DIASPORA ENDOWMENT
                 </div>
                 <h2 className="font-display text-2xl sm:text-4xl lg:text-[2.6rem] font-extrabold uppercase tracking-[0.07em] text-[#0D1B17] dark:text-white leading-none">
                   {legal.programmeName}
@@ -817,14 +781,14 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               {/* Atmospheric background photography layer */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 opacity-28 bg-cover bg-center"
+                className="absolute inset-0 opacity-32 bg-cover bg-center"
                 style={{
-                  backgroundImage: "url('/sim-media/hero-enterprise.jpg')",
+                  backgroundImage: "url('/src/assets/images/hero_pan_african_summit_1797464481179.jpg')",
                 }}
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-br from-[#061812]/95 via-[#09291E]/90 to-[#0B1D26]/92"
+                className="absolute inset-0 bg-gradient-to-br from-[#061812]/95 via-[#09291E]/88 to-[#0B1D26]/90"
               />
 
               <div className="relative z-10 p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -832,7 +796,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 <div className="lg:col-span-6 space-y-6">
                   <div className="space-y-3">
                     <div className="text-xs font-mono font-semibold uppercase tracking-[0.2em] text-amber-300">
-                      {heroCopy.kicker || `${legal.programmeName} · ${legal.rcNumber}`}
+                      {heroCopy.kicker || legal.programmeName}
                     </div>
                     <div className="text-sm sm:text-base font-medium italic text-emerald-200/95">
                       &ldquo;{heroCopy.motto || foundationInfo.motto}&rdquo;
@@ -842,7 +806,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                     </h1>
                     <p className="text-sm sm:text-base text-stone-200 leading-relaxed max-w-xl">
                       {heroCopy.subhead ||
-                        `50 winners awarded every month out of a 200-contestant pool (${claimedSlots}/${maxPoolSlots} claimed). Individual entry is ₦${feeDefaults.individual.toLocaleString()} toward a ₦5,000,000 grant, and Teams (4–10 members) enter for ₦${feeDefaults.team.toLocaleString()} — with 100% fee refund + a 1-week international entrepreneurship tour for every winner.`}
+                        `50 winners awarded every month out of 200 monthly applicant spots (${claimedSlots}/${maxPoolSlots} claimed). Individual entry is ₦${feeDefaults.individual.toLocaleString()} toward a ₦5,000,000 grant, and Teams (4–10 members) enter for ₦${feeDefaults.team.toLocaleString()} — with 100% fee refund + a 1-week international entrepreneurship tour for every winner.`}
                     </p>
                   </div>
 
@@ -884,9 +848,9 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                     ) : (
                       <div className="rounded-xl border border-amber-400/35 bg-amber-950/40 p-3.5 text-xs sm:text-sm text-stone-100 leading-relaxed">
                         <span className="font-semibold text-amber-200">
-                          {cohort?.phaseLabel || `${displayCycle?.name || 'Current cohort'} in winner review.`}
+                          {cohort?.phaseLabel || `${displayCycle?.name || 'Current monthly round'} in winner review.`}
                         </span>{' '}
-                        Winners are contacted 22nd–24th via Gmail, Phone &amp; WhatsApp, and announced &amp; toured 25th–31st. New registration opens on the 3rd (₦{feeDefaults.reroll.toLocaleString()} monthly reroll).
+                        Winners are contacted 22nd–24th via email, Phone &amp; WhatsApp, and announced &amp; toured 25th–31st. New registration opens on the 3rd (₦{feeDefaults.reroll.toLocaleString()} next-month re-entry).
                       </div>
                     )}
 
@@ -943,6 +907,11 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             </div>
           </section>
 
+          {/* Official Institutional & Technology Collaborations: Federal Grant, Human Affairs & Google */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6">
+            <CollaborationShowcaseStrip onNavigate={onNavigate} variant="home" />
+          </section>
+
           {/* Reward Vault & Global Summit Art Section */}
           <section className="section-fade-ice py-10 sm:py-12 border-y border-emerald-950/15 dark:border-white/10">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
@@ -969,9 +938,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 {/* Art Featured Card 1: Reward Vault */}
                 <div className="lg:col-span-6 bento-glass rounded-3xl overflow-hidden flex flex-col justify-between">
                   <div className="aspect-[16/9] relative overflow-hidden border-b border-emerald-950/15 dark:border-white/10">
-                    <img
-                      src="/sim-media/reward-vault-art.jpg"
+                    <ResilientImage
+                      src="/src/assets/images/capital_endowment_vault_1797464484902.jpg"
                       alt="Pan-African Grant Foundation Capital Reward Vault"
+                      fallbackLabel="Reward Vault"
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-5">
@@ -1014,9 +984,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 {/* Art Featured Card 2: Global Entrepreneurship Tour */}
                 <div className="lg:col-span-6 bento-glass rounded-3xl overflow-hidden flex flex-col justify-between">
                   <div className="aspect-[16/9] relative overflow-hidden border-b border-emerald-950/15 dark:border-white/10">
-                    <img
-                      src="/sim-media/global-summit-tour.jpg"
+                    <ResilientImage
+                      src="/src/assets/images/global_entrepreneurship_tour_1797464483418.jpg"
                       alt="1-Week International Entrepreneurship Conference Tour"
+                      fallbackLabel="Global Entrepreneurship Tour"
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-5">
@@ -1087,10 +1058,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                       className="w-80 shrink-0 text-left bento-glass rounded-2xl p-4 space-y-2.5 hover:border-[#0B5335] dark:hover:border-emerald-400 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <img
+                        <ResilientImage
                           src={w.photoUrl}
                           alt={w.publicName}
-                          referrerPolicy="no-referrer"
+                          fallbackLabel={w.publicName}
                           className="w-11 h-11 rounded-xl object-cover shrink-0 border border-emerald-950/15 dark:border-white/15"
                         />
                         <div className="min-w-0">
@@ -1118,10 +1089,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               <div className="bento-glass rounded-3xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-4 space-y-4">
                   <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-emerald-950/15 dark:border-white/15 bg-emerald-950/10 dark:bg-stone-900">
-                    <img
+                    <ResilientImage
                       src={foundingSpeech.photoUrl || defaultFoundingSpeech.photoUrl}
                       alt={`${foundingSpeech.founderName} — Founding Address`}
-                      referrerPolicy="no-referrer"
+                      fallbackLabel={foundingSpeech.founderName}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -1194,30 +1165,32 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {regionalBranches.map((branch) => (
-                <div key={branch.id} className="bento-glass rounded-2xl p-5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                    <span
-                      className={
-                        branch.armType === 'CONTINENTAL_AFRICA'
-                          ? 'text-[#0B5335] dark:text-emerald-300 font-semibold'
-                          : 'text-[#92400E] dark:text-amber-300 font-semibold'
-                      }
-                    >
-                      {branch.armType === 'CONTINENTAL_AFRICA'
-                        ? 'AFRICA CONTINENTAL ARM'
-                        : 'GLOBAL DIASPORA ARM'}
-                    </span>
-                    <Globe2 className="w-4 h-4 text-[#2F4942] dark:text-stone-400" />
+                <div key={branch.id} className="bento-glass h-full rounded-2xl p-5 flex flex-col justify-between gap-2.5">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                      <span
+                        className={
+                          branch.armType === 'CONTINENTAL_AFRICA'
+                            ? 'text-[#0B5335] dark:text-emerald-300 font-semibold'
+                            : 'text-[#92400E] dark:text-amber-300 font-semibold'
+                        }
+                      >
+                        {branch.armType === 'CONTINENTAL_AFRICA'
+                          ? 'AFRICA CONTINENTAL ARM'
+                          : 'GLOBAL DIASPORA ARM'}
+                      </span>
+                      <Globe2 className="w-4 h-4 text-[#2F4942] dark:text-stone-400" />
+                    </div>
+                    <h3 className="font-serif text-xl font-semibold text-[#0D1B17] dark:text-white">
+                      {branch.name}
+                    </h3>
+                    <div className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300">
+                      {branch.cityCountry}
+                    </div>
+                    <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
+                      {branch.deskFocus}
+                    </p>
                   </div>
-                  <h3 className="font-serif text-xl font-semibold text-[#0D1B17] dark:text-white">
-                    {branch.name}
-                  </h3>
-                  <div className="text-xs font-semibold text-[#0B5335] dark:text-emerald-300">
-                    {branch.cityCountry}
-                  </div>
-                  <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                    {branch.deskFocus}
-                  </p>
                   <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400 pt-2 border-t border-emerald-950/12 dark:border-white/10">
                     {branch.address}
                   </div>
@@ -1226,16 +1199,16 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             </div>
           </section>
 
-          {/* Animated Guided 8-Stage Walkthrough & Clickable Result Spreadsheet */}
+          {/* Animated Guided 5-Step + Payment Walkthrough & Clickable Result Spreadsheet */}
           <section className="section-fade-emerald py-10 sm:py-12 border-y border-emerald-950/15 dark:border-white/10">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-emerald-950/15 dark:border-white/12 pb-4">
                 <div>
                   <div className="text-xs font-mono uppercase tracking-widest text-[#92400E] dark:text-amber-300 font-semibold">
-                    Streamlined Eight-Stage Journey · Verification Priority
+                    Streamlined 5-Step Journey + Step 6 Payment
                   </div>
                   <h2 className="font-serif text-3xl font-bold text-[#0D1B17] dark:text-white mt-1">
-                    Interactive Process Recording &amp; Live Cohort Ledger
+                    Interactive Process Walkthrough &amp; Verified Awards Register
                   </h2>
                 </div>
                 <button
@@ -1243,13 +1216,13 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                   onClick={() => onNavigate('/how-it-works')}
                   className="btn-secondary !min-h-9 !px-4 !py-1.5 !text-xs shrink-0"
                 >
-                  See Full 8-Stage Breakdown
+                  See Full Step Breakdown
                 </button>
               </div>
               <AnimatedProcessGuide onApplyClick={() => onNavigate('/portal')} />
               <GuidedStepCue
                 stepLabel="Stage 2 of 3"
-                summary="Sign in or register your applicant account to select Individual or Team (4–10 members) and complete KYC."
+                summary="Sign in or register your applicant account to choose Individual or Team (4–10 members) and complete the quick 5-step form."
                 actionLabel="Open Portal & Begin"
                 onAction={() => onNavigate('/portal')}
               />
@@ -1262,16 +1235,14 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               <div className="lg:col-span-6 bento-glass-emerald rounded-3xl p-6 sm:p-8 space-y-4 text-white">
                 <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-amber-300">
                   <HeartHandshake className="w-4 h-4" />
-                  Priority Inclusion &amp; 50-Referral Federal Pathway
+                  Human Affairs Collaboration &amp; 50-Referral Federal Pathway
                 </div>
                 <h2 className="font-serif text-3xl font-semibold leading-tight">
                   Space for Elderly Matriarchs, Widows, Unsupported Families &amp; Unseen Geniuses
                 </h2>
                 <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
-                  Inside Section 1 of our portal, elders, widows, vulnerable households, and overlooked
-                  technical builders share their authentic story directly with review officers. You
-                  can also nominate deserving builders you believe in — reaching{' '}
-                  <strong className="text-amber-300">50 verified referrals unlocks 1 guaranteed Federal Cohort spot</strong>.
+                  Working alongside Human Affairs social welfare &amp; Federal Government Grant desks, elders, widows, vulnerable households, and overlooked technical builders share their authentic story directly with review officers. Reaching{' '}
+                  <strong className="text-amber-300">50 verified referrals unlocks 1 guaranteed priority spot</strong>.
                 </p>
                 <button
                   type="button"
@@ -1289,10 +1260,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                   Monthly Loop: Open 3rd–21st · 25th Announcement &amp; Tour
                 </div>
                 <h2 className="font-serif text-3xl font-semibold text-[#0D1B17] dark:text-white leading-tight">
-                  Winning Probability Coaching &amp; ₦{feeDefaults.reroll.toLocaleString()} Monthly Reroll
+                  Winning Probability Coaching &amp; ₦{feeDefaults.reroll.toLocaleString()} Next-Month Re-Entry
                 </h2>
                 <p className="text-xs sm:text-sm text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                  50 winners out of 200 contestants monthly receive full grants (₦5,000,000 Individual or scaled Team), 100% registration fee refund, and a 1-week entrepreneurship tour. Unselected contestants can reroll next month for ₦{feeDefaults.reroll.toLocaleString()} with bespoke section-by-section winning tips unlocked on resubmission.
+                  50 winners out of 200 applicants monthly receive full grants (₦5,000,000 Individual or scaled Team), 100% registration fee refund, and a 1-week entrepreneurship tour. Returning applicants can re-enter next month for ₦{feeDefaults.reroll.toLocaleString()} with helpful section-by-section winning tips unlocked.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div className="bento-glass-subtle rounded-xl p-3 text-xs">
@@ -1330,10 +1301,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-emerald-950/15 dark:border-white/12 pb-4">
                 <div>
                   <div className="text-xs font-mono font-semibold uppercase tracking-widest text-[#92400E] dark:text-amber-300">
-                    Sponsored by Aliko Dangote Philanthropy, Google Africa &amp; {data.sponsors.length} Sovereign Partners
+                    Federal Government Grant · Human Affairs · Google Africa · {data.sponsors.length} Collaborators
                   </div>
                   <h2 className="font-serif text-3xl font-semibold text-[#0D1B17] dark:text-white mt-1">
-                    Programme Sponsors &amp; International Oversight
+                    Programme Sponsors &amp; Official Collaborations
                   </h2>
                 </div>
                 <button
@@ -1341,7 +1312,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                   onClick={() => onNavigate('/sponsors')}
                   className="btn-secondary !min-h-9 !px-4 !py-1.5 !text-xs shrink-0"
                 >
-                  View Full Sponsor Directory
+                  View Full Collaborator Directory
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1409,13 +1380,13 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 Explore All 8 Sectors
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
               {sectors.map((sec, idx) => (
                 <button
                   key={sec.id}
                   type="button"
                   onClick={() => onNavigate('/sectors')}
-                  className="text-left bento-glass rounded-2xl p-5 space-y-2 hover:border-[#0B5335]/55 dark:hover:border-emerald-400/50 transition-all cursor-pointer"
+                  className="text-left bento-glass h-full rounded-2xl p-5 flex flex-col justify-start space-y-2 hover:border-[#0B5335]/55 dark:hover:border-emerald-400/50 transition-all cursor-pointer"
                 >
                   <div className="font-mono text-xs font-semibold text-[#0B5335] dark:text-emerald-300">
                     {String(idx + 1).padStart(2, '0')}
@@ -1450,9 +1421,9 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 Read All {liveFaqs.length} FAQs
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
               {liveFaqs.slice(0, 4).map((item) => (
-                <div key={item.question} className="bento-glass rounded-2xl p-6 space-y-2">
+                <div key={item.question} className="bento-glass h-full rounded-2xl p-6 space-y-2">
                   <h3 className="font-semibold text-sm text-[#0D1B17] dark:text-white">
                     {item.question}
                   </h3>
@@ -1487,8 +1458,8 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               </p>
               <p className="text-sm text-[#2F4942] dark:text-stone-300 leading-relaxed max-w-prose">
                 With four African hubs (Abuja, Nairobi, Accra, Johannesburg) and global diaspora
-                arms in London, Toronto, and Atlanta, every cohort separates independent screening,
-                rotating treasury fee settlement, and winner moderation.
+                arms in London, Toronto, and Atlanta, every monthly round separates independent screening,
+                designated fee settlement, and winner moderation.
               </p>
               <button
                 type="button"
@@ -1501,16 +1472,18 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
 
             <div className="lg:col-span-5 bento-glass-emerald rounded-3xl p-6 sm:p-8 space-y-3 text-white">
               <div className="text-xs font-mono uppercase tracking-wider text-amber-300">
-                Registered Legal Identity
+                Foundation Charter Summary
               </div>
               <dl className="space-y-2.5 text-xs">
                 <div className="pb-2 border-b border-white/15">
-                  <dt className="text-emerald-200">Legal Name</dt>
+                  <dt className="text-emerald-200">Programme Name</dt>
                   <dd className="font-semibold text-white mt-0.5">{legal.programmeName}</dd>
                 </div>
                 <div className="pb-2 border-b border-white/15">
-                  <dt className="text-emerald-200">Registration Number</dt>
-                  <dd className="font-mono text-amber-300 mt-0.5">{legal.rcNumber}</dd>
+                  <dt className="text-emerald-200">Collaborations</dt>
+                  <dd className="text-amber-200 font-semibold mt-0.5">
+                    Federal Government Grant · Human Affairs Services · Google Africa
+                  </dd>
                 </div>
                 <div className="pb-2 border-b border-white/15">
                   <dt className="text-emerald-200">Official Payment Account Name</dt>
@@ -1526,24 +1499,26 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             </div>
           </div>
 
+          <CollaborationShowcaseStrip onNavigate={onNavigate} variant="compact" />
+
           <div className="space-y-6">
             <div className="border-b border-emerald-950/15 dark:border-white/12 pb-3">
               <h2 className="font-serif text-3xl font-semibold text-[#0D1B17] dark:text-white">
                 Founding &amp; Secretariat Leadership
               </h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
               {teamMembers.map((member) => (
-                <div key={member.name} className="bento-glass rounded-3xl overflow-hidden">
-                  <div className="aspect-square border-b border-emerald-950/15 dark:border-white/10">
-                    <img
+                <div key={member.name} className="bento-glass h-full rounded-3xl overflow-hidden flex flex-col">
+                  <div className="aspect-square border-b border-emerald-950/15 dark:border-white/10 shrink-0">
+                    <ResilientImage
                       src={member.photoUrl}
                       alt={member.name}
-                      referrerPolicy="no-referrer"
+                      fallbackLabel={member.name}
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="p-5 space-y-1.5">
+                  <div className="p-5 space-y-1.5 flex-1">
                     <div className="text-xs font-mono font-semibold text-[#92400E] dark:text-amber-300">
                       {member.role}
                     </div>
@@ -1573,26 +1548,26 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
           <div className="bento-glass rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7 space-y-2">
               <div className="text-xs font-mono font-semibold uppercase tracking-widest text-[#92400E] dark:text-amber-300">
-                Continental Philanthropy, Google Africa &amp; Sovereign Lockup
+                Federal Government Grant · Human Affairs · Google Africa · Philanthropy
               </div>
               <h1 className="font-serif text-4xl font-semibold text-[#0D1B17] dark:text-white">
-                Programme Sponsors &amp; Global Partners
+                Programme Sponsors &amp; Official Collaborators
               </h1>
               <p className="text-sm text-[#2F4942] dark:text-stone-300 max-w-2xl leading-relaxed">
-                Co-sponsored by African industrial philanthropy led by Aliko Dangote Philanthropy,
-                officially promoted with Google Africa outreach and cloud clinics, and co-governed
-                alongside sovereign African &amp; bilateral ministries.
+                Delivered in collaboration with Federal Government Grant programmes, Federal Ministry of Humanitarian Affairs &amp; Human Affairs Services, Google Africa outreach &amp; cloud clinics, and Aliko Dangote Philanthropy.
               </p>
             </div>
             <div className="lg:col-span-5 aspect-[16/9] rounded-2xl overflow-hidden border border-emerald-950/15 dark:border-white/15">
-              <img
-                src="/sim-media/partner-summit-banner.jpg"
+              <ResilientImage
+                src="/src/assets/images/hero_pan_african_summit_1797464481179.jpg"
                 alt="Pan-African Grant Foundation Institutional Partner Summit"
-                referrerPolicy="no-referrer"
+                fallbackLabel="Institutional Partner Summit"
                 className="w-full h-full object-cover"
               />
             </div>
           </div>
+
+          <CollaborationShowcaseStrip onNavigate={onNavigate} variant="compact" />
 
           {TIER_ORDER.map((tier) => {
             const tierRows = data.sponsors.filter((s) => s.tier === tier);
@@ -1684,7 +1659,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               </h2>
               <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
                 Majority-owned by African Union citizens or diaspora partners operating continental
-                impact, with verified corporate KYC and priority inclusion for matriarchs, widows,
+                impact, with verified profile identity and priority inclusion for matriarchs, widows,
                 and vulnerable households.
               </p>
             </div>
@@ -1704,12 +1679,12 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 Individual ({feeCurrency} {bizFee.toLocaleString()}) &amp; Team ({feeCurrency} {feeDefaults.team.toLocaleString()})
               </h2>
               <p className="text-xs text-emerald-100 leading-relaxed">
-                Settled via the 15-minute rotating payment box after completing Section 7. Individual winners receive ₦5,000,000 + full ₦5,000 refund + 1-week entrepreneurship tour. Teams (4–10 members) receive scaled grants. Rerolls cost ₦{feeDefaults.reroll.toLocaleString()}/month.
+                Settled via the 15-minute protected payment box after completing Step 5. Individual winners receive ₦5,000,000 + full ₦5,000 refund + 1-week entrepreneurship tour. Teams (4–10 members) receive scaled grants. Returning applicants can re-enter for ₦{feeDefaults.reroll.toLocaleString()}/month.
               </p>
             </div>
           </div>
 
-          <ClearingRailsMatrix clearing={clearingConfig} />
+          <PublicClearingOverview clearing={clearingConfig} />
         </section>
       )}
 
@@ -1763,12 +1738,12 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 School Entry Fee ({feeCurrency} {schoolFee.toLocaleString()}) &amp; Refund Guarantee
               </h2>
               <p className="text-xs text-emerald-100 leading-relaxed">
-                Settled inside the 15-minute payment instruction box (200 monthly slots max). Winning schools receive full fee reimbursement, laboratory/STEM funding disbursed 25th–31st, and conference representation. Rerolls are ₦{feeDefaults.reroll.toLocaleString()}/month.
+                Settled inside the 15-minute payment instruction box (200 monthly spots max). Winning schools receive full fee reimbursement, laboratory/STEM funding disbursed 25th–31st, and conference representation. Returning entries re-enter for ₦{feeDefaults.reroll.toLocaleString()}/month.
               </p>
             </div>
           </div>
 
-          <ClearingRailsMatrix clearing={clearingConfig} />
+          <PublicClearingOverview clearing={clearingConfig} />
         </section>
       )}
 
@@ -1785,7 +1760,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               How the Grant Process Works
             </h1>
             <p className="text-sm text-[#2F4942] dark:text-stone-300 max-w-2xl">
-              Every applicant progresses cleanly from Gmail verification &amp; KYC through our gated 8-section wizard, 15-minute payment instruction box, and auto-publication — alongside 50-referral federal nominations.
+              Every applicant progresses cleanly from email or Gmail sign-in through our streamlined 5-step application, Step 6 payment instruction box, and instant referral tracking toward the 50-referral auto-spot.
             </p>
           </div>
 
@@ -1925,7 +1900,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               Frequently Asked Questions
             </h1>
             <p className="text-sm text-[#2F4942] dark:text-stone-300">
-              Clear answers on Individual (₦5,000 → ₦5M) vs Team (₦20,000 · 4–10 members) tiers, 15-minute payment box protection, 50-referral federal spots, and ₦1,500 monthly rerolls.
+              Clear answers on Individual (₦5,000 → ₦5M) vs Team (₦20,000 · 4–10 members) tiers, 15-minute payment box protection, 50-referral priority spots, and ₦1,500 next-month re-entries.
             </p>
           </div>
 
@@ -1945,7 +1920,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
             ))}
           </div>
 
-          <ClearingRailsMatrix clearing={clearingConfig} />
+          <PublicClearingOverview clearing={clearingConfig} />
         </section>
       )}
 
@@ -2067,13 +2042,13 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                   : route === '/legal/refund-policy'
                     ? data.settings.refund_policy
                     : data.settings.grant_rules || {
-                        title: 'Grant Rules & Eight-Stage Governance',
+                        title: 'Grant Rules & 5-Step Governance',
                         fullText: policyDefaults.grantRulesText,
                       };
             return (
               <article className="bento-glass rounded-3xl p-8 space-y-4">
                 <div className="text-xs font-mono font-semibold text-[#92400E] dark:text-amber-300">
-                  {legal.programmeName} · {legal.rcNumber}
+                  {legal.programmeName}
                 </div>
                 <h1 className="font-serif text-3xl font-semibold text-[#0D1B17] dark:text-white">
                   {policyObj.title}
@@ -2088,7 +2063,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
           })()}
 
           {(route === '/legal/refund-policy' || route === '/legal/grant-rules') && (
-            <ClearingRailsMatrix clearing={clearingConfig} />
+            <PublicClearingOverview clearing={clearingConfig} />
           )}
         </section>
       )}
@@ -2107,7 +2082,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               &ldquo;{foundationInfo.motto}&rdquo;
             </div>
             <div className="text-xs font-mono text-[#2F4942] dark:text-stone-400 tabular-nums">
-              {legal.rcNumber} · {legal.jurisdiction}
+              {legal.jurisdiction}
             </div>
             <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
               {legal.registeredAddress} · {legal.supportEmail} · {legal.supportPhone}
@@ -2124,7 +2099,7 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
                 ['/sectors', 'Sectors'],
                 ['/business-grant', 'Business Grant'],
                 ['/school-grant', 'School Grant'],
-                ['/how-it-works', 'How It Works (8 Stages)'],
+                ['/how-it-works', 'How It Works (5 Steps)'],
                 ['/winners', `Winners (${approvedPublicWinners.length})`],
                 ['/faq', 'FAQ'],
                 ['/contact', 'Contact & Branches'],
@@ -2191,10 +2166,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
 
             <div className="p-6 sm:p-8 space-y-5 max-h-[80vh] overflow-y-auto">
               <div className="flex items-center gap-4">
-                <img
+                <ResilientImage
                   src={foundingSpeech.photoUrl || defaultFoundingSpeech.photoUrl}
                   alt={foundingSpeech.founderName}
-                  referrerPolicy="no-referrer"
+                  fallbackLabel={foundingSpeech.founderName}
                   className="w-16 h-16 rounded-2xl object-cover border border-emerald-950/15 dark:border-white/15 shrink-0"
                 />
                 <div>
@@ -2270,10 +2245,10 @@ export function PublicPages({ route, data, onNavigate }: PublicPagesProps) {
               </button>
             </div>
             <div className="aspect-video bg-[#1C1917] relative">
-              <img
+              <ResilientImage
                 src={videoModal.poster}
                 alt={videoModal.title}
-                referrerPolicy="no-referrer"
+                fallbackLabel={videoModal.title}
                 className="w-full h-full object-cover opacity-80"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-6 text-white space-y-1">

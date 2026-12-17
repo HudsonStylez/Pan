@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Sparkles } from 'lucide-react';
 import { defaultCarouselSlides } from '../lib/sim/config.ts';
 import { CarouselSlideItem, CarouselTransitionMode } from '../types.ts';
+import { ResilientImage } from './ResilientImage.tsx';
 
 interface CelebrationCarouselProps {
   slides?: CarouselSlideItem[];
@@ -119,10 +120,10 @@ export function CelebrationCarousel({
           className={`${animClass} rounded-3xl overflow-hidden border border-emerald-400/30 bg-[#05120E]/90 backdrop-blur-xl shadow-2xl`}
         >
           <div className="relative h-64 sm:h-80 w-full bg-emerald-950 overflow-hidden">
-            <img
+            <ResilientImage
               src={current.imageUrl}
               alt={current.title}
-              referrerPolicy="no-referrer"
+              fallbackLabel={current.awardeeName}
               className="w-full h-full object-cover object-center"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#04110D] via-[#04110D]/40 to-transparent" />

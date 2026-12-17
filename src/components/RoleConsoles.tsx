@@ -19,6 +19,7 @@ import {
 } from '../types.ts';
 import { AdminDashboard } from './AdminDashboard.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 
 // ---------------------------------------------------------------------------
 // Shared Types & Helpers
@@ -510,13 +511,18 @@ export function FinanceOfficerConsole({ onOpenOutbox }: { onOpenOutbox?: () => v
   >('ALL');
   const [activeReceipt, setActiveReceipt] = useState<OfficialReceipt | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [orphanAcct, setOrphanAcct] = useState<string>(virtualBank.orphanTestAccountNumber);
   const [orphanAmt, setOrphanAmt] = useState<number>(15000);
 
   const loadLedger = useCallback(async () => {
-    const data = await apiFetch<{ payments: any[]; alerts: FinanceAlert[] }>('/api/finance/payments');
-    setRows(data.payments || []);
-    setAlerts(data.alerts || []);
+    try {
+      const data = await apiFetch<{ payments: any[]; alerts: FinanceAlert[] }>('/api/finance/payments');
+      setRows(data.payments || []);
+      setAlerts(data.alerts || []);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load payment reconciliation ledger.');
+    }
   }, []);
 
   useEffect(() => {
@@ -524,38 +530,58 @@ export function FinanceOfficerConsole({ onOpenOutbox }: { onOpenOutbox?: () => v
   }, [loadLedger]);
 
   async function handleReconcile(id: number, status: 'PAID' | 'REFUNDED' | 'FAILED') {
-    await apiFetch(`/api/finance/payments/${id}/reconcile`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    setFeedback(
-      status === 'PAID'
-        ? `Payment #${id} approved — linked application auto-published & applicant notified.`
-        : `Payment #${id} reconciled as ${status} (audit logged).`
-    );
-    await loadLedger();
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/payments/${id}/reconcile`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setFeedback(
+        status === 'PAID'
+          ? `Payment #${id} approved — linked application auto-published & applicant notified.`
+          : `Payment #${id} reconciled as ${status} (audit logged).`
+      );
+      await loadLedger();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to reconcile payment record.');
+    }
   }
 
   async function handleResolveAlert(alertId: number) {
-    await apiFetch(`/api/finance/alerts/${alertId}/resolve`, { method: 'PATCH' });
-    setFeedback(`Finance alert #${alertId} resolved.`);
-    await loadLedger();
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/alerts/${alertId}/resolve`, { method: 'PATCH' });
+      setFeedback(`Finance alert #${alertId} resolved.`);
+      await loadLedger();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to resolve finance alert.');
+    }
   }
 
   async function handleRecordUnmatched() {
-    await apiFetch('/api/admin/payments/simulate-orphan', {
-      method: 'POST',
-      body: JSON.stringify({ accountNumber: orphanAcct, amount: orphanAmt }),
-    });
-    setFeedback(
-      `Unmatched clearing transfer to ${orphanAcct} logged and escalated to Finance Alerts.`
-    );
-    await loadLedger();
+    setError(null);
+    try {
+      await apiFetch('/api/admin/payments/simulate-orphan', {
+        method: 'POST',
+        body: JSON.stringify({ accountNumber: orphanAcct, amount: orphanAmt }),
+      });
+      setFeedback(
+        `Unmatched clearing transfer to ${orphanAcct} logged and escalated to Finance Alerts.`
+      );
+      await loadLedger();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to log unmatched clearing transfer.');
+    }
   }
 
   async function openReceipt(id: number) {
-    const res = await apiFetch<{ receipt: OfficialReceipt }>(`/api/payments/${id}/receipt`);
-    setActiveReceipt(res.receipt);
+    setError(null);
+    try {
+      const res = await apiFetch<{ receipt: OfficialReceipt }>(`/api/payments/${id}/receipt`);
+      setActiveReceipt(res.receipt);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load official receipt.');
+    }
   }
 
   const filtered = filter === 'ALL' ? rows : rows.filter((r) => r.status === filter);
@@ -587,6 +613,11 @@ export function FinanceOfficerConsole({ onOpenOutbox }: { onOpenOutbox?: () => v
       {feedback && (
         <div className="bento-glass-emerald rounded-2xl px-4 py-3 text-xs font-medium text-white">
           {feedback}
+        </div>
+      )}
+      {error && (
+        <div className="bg-red-500/10 border border-red-400/50 rounded-2xl px-4 py-3 text-xs text-red-900 dark:text-red-200">
+          {error}
         </div>
       )}
 
@@ -804,10 +835,14 @@ export function ScreeningOfficerConsole({ onOpenOutbox }: { onOpenOutbox?: () =>
   const [error, setError] = useState<string | null>(null);
 
   const loadQueue = useCallback(async () => {
-    const data = await apiFetch<{ applications: any[] }>(
-      `/api/screening/applications?track=${queueTrackTab}`
-    );
-    setApps(data.applications || []);
+    try {
+      const data = await apiFetch<{ applications: any[] }>(
+        `/api/screening/applications?track=${queueTrackTab}`
+      );
+      setApps(data.applications || []);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load screening queue.');
+    }
   }, [queueTrackTab]);
 
   useEffect(() => {
@@ -816,12 +851,16 @@ export function ScreeningOfficerConsole({ onOpenOutbox }: { onOpenOutbox?: () =>
 
   async function handleVerifyDoc(docId: number, verifiedStatus: 'VERIFIED' | 'REJECTED') {
     setError(null);
-    await apiFetch(`/api/screening/documents/${docId}/verify`, {
-      method: 'PATCH',
-      body: JSON.stringify({ verifiedStatus }),
-    });
-    setFeedback(`Document #${docId} marked ${verifiedStatus}.`);
-    await loadQueue();
+    try {
+      await apiFetch(`/api/screening/documents/${docId}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ verifiedStatus }),
+      });
+      setFeedback(`Document #${docId} marked ${verifiedStatus}.`);
+      await loadQueue();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to update document status.');
+    }
   }
 
   async function handleTriage(
@@ -978,15 +1017,19 @@ export function ReviewerConsole({ onOpenOutbox }: { onOpenOutbox?: () => void })
   const [error, setError] = useState<string | null>(null);
 
   const loadPool = useCallback(async () => {
-    const data = await apiFetch<{ applications: any[]; assignedSectors: string }>(
-      `/api/screening/applications?track=${queueTrackTab}`
-    );
-    setApps(
-      (data.applications || []).filter(
-        (a) => !['DRAFT', 'SUBMITTED', 'ELIGIBILITY_FAILED'].includes(a.status)
-      )
-    );
-    setAssignedSectors(data.assignedSectors || 'All Sectors');
+    try {
+      const data = await apiFetch<{ applications: any[]; assignedSectors: string }>(
+        `/api/screening/applications?track=${queueTrackTab}`
+      );
+      setApps(
+        (data.applications || []).filter(
+          (a) => !['DRAFT', 'SUBMITTED', 'ELIGIBILITY_FAILED'].includes(a.status)
+        )
+      );
+      setAssignedSectors(data.assignedSectors || 'All Sectors');
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load reviewer pool.');
+    }
   }, [queueTrackTab]);
 
   useEffect(() => {
@@ -1172,23 +1215,27 @@ export function ContentModeratorConsole({
   const [error, setError] = useState<string | null>(null);
 
   const loadQueue = useCallback(async () => {
-    const data = await apiFetch<{ winners: Winner[] }>('/api/moderator/queue');
-    setWinners(data.winners);
-    setDrafts(() => {
-      const next: Record<
-        number,
-        { photoUrl: string; testimonial: string; consentPublic: boolean; moderatorNotes: string }
-      > = {};
-      for (const w of data.winners) {
-        next[w.id] = {
-          photoUrl: w.photoUrl || '',
-          testimonial: w.testimonial || '',
-          consentPublic: Boolean(w.consentPublic),
-          moderatorNotes: w.moderatorNotes || '',
-        };
-      }
-      return next;
-    });
+    try {
+      const data = await apiFetch<{ winners: Winner[] }>('/api/moderator/queue');
+      setWinners(data.winners);
+      setDrafts(() => {
+        const next: Record<
+          number,
+          { photoUrl: string; testimonial: string; consentPublic: boolean; moderatorNotes: string }
+        > = {};
+        for (const w of data.winners) {
+          next[w.id] = {
+            photoUrl: w.photoUrl || '',
+            testimonial: w.testimonial || '',
+            consentPublic: Boolean(w.consentPublic),
+            moderatorNotes: w.moderatorNotes || '',
+          };
+        }
+        return next;
+      });
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load winner moderation queue.');
+    }
   }, []);
 
   useEffect(() => {
@@ -1271,21 +1318,21 @@ export function ContentModeratorConsole({
               <div>
                 <div className="aspect-[4/3] bg-emerald-950/5 dark:bg-white/5 border-b border-emerald-950/15 dark:border-white/10 overflow-hidden flex items-center justify-center">
                   {d.photoUrl ? (
-                    <img
+                    <ResilientImage
                       src={d.photoUrl}
                       alt={w.publicName}
-                      referrerPolicy="no-referrer"
+                      fallbackLabel={w.publicName}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <span className="text-xs font-mono text-[#2F4942] dark:text-stone-400 px-4 text-center">
-                      PENDING MEDIA UPLOAD (ANONYMIZED PUBLICLY)
+                      AWAITING MEDIA UPLOAD (IDENTITY PROTECTED PUBLICLY)
                     </span>
                   )}
                 </div>
                 <div className="p-5 space-y-3 text-xs">
                   <div className="font-mono text-[#2F4942] dark:text-stone-400">
-                    #{w.id} · {w.track} · {w.country} · Status: {w.mediaStatus}
+                    #{w.id} · {w.track} · {w.country} · {w.mediaStatus === 'PENDING_MEDIA' ? 'Awaiting Media Release' : w.mediaStatus}
                   </div>
                   <h2 className="font-serif text-xl font-semibold text-[#0D1B17] dark:text-white">
                     {w.businessName} ({w.publicName})
@@ -1355,7 +1402,7 @@ export function ContentModeratorConsole({
 
               <div className="p-5 pt-0 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs font-mono font-semibold text-[#0B5335] dark:text-emerald-300">
-                  {w.approvedAt ? 'PUBLISHED' : w.mediaStatus || 'PENDING_MEDIA'}
+                  {w.approvedAt ? 'PUBLISHED' : 'AWAITING MEDIA CONSENT'}
                 </span>
                 <div className="flex gap-2">
                   <button

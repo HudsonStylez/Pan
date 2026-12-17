@@ -57,9 +57,6 @@ export function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               <h2 className="font-serif text-2xl font-bold text-[#0D1B17] dark:text-white">
                 {receipt.programmeLegalName}
               </h2>
-              <p className="text-xs font-mono text-[#2F4942] dark:text-stone-300">
-                Registration: {receipt.programmeRcNumber}
-              </p>
               <p className="text-xs text-[#2F4942] dark:text-stone-400 max-w-md">
                 {receipt.registeredAddress}
               </p>
@@ -69,7 +66,13 @@ export function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               <div className="font-mono text-base font-semibold text-[#0D1B17] dark:text-white tabular-nums">
                 {receipt.receiptNumber}
               </div>
-              <div className="text-xs font-mono font-semibold text-[#0B5335] dark:text-emerald-300">{receipt.status}</div>
+              <div className="text-xs font-mono font-semibold text-[#0B5335] dark:text-emerald-300">
+                {receipt.status === 'PAID' || receipt.status === 'PAID_OVERPAID'
+                  ? 'Paid & Verified'
+                  : receipt.status === 'REFUNDED'
+                    ? 'Refunded'
+                    : receipt.status}
+              </div>
             </div>
           </div>
 
@@ -79,21 +82,21 @@ export function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               <dd className="font-semibold text-[#0D1B17] dark:text-white mt-0.5">{receipt.applicantName}</dd>
             </div>
             <div className="rounded-2xl bento-glass-subtle p-4">
-              <dt className="text-xs text-[#2F4942] dark:text-stone-400">Corporate Entity</dt>
+              <dt className="text-xs text-[#2F4942] dark:text-stone-400">Venture or School</dt>
               <dd className="font-semibold text-[#0D1B17] dark:text-white mt-0.5">
-                {receipt.entityLegalName} · {receipt.entityRcNumber}
+                {receipt.entityLegalName}
               </dd>
             </div>
             <div className="rounded-2xl bento-glass-subtle p-4">
               <dt className="text-xs text-[#2F4942] dark:text-stone-400">Application Reference</dt>
               <dd className="font-mono text-[#0D1B17] dark:text-white mt-0.5 tabular-nums">
-                APP-{receipt.applicationId} · {receipt.track} TRACK
+                APP-{receipt.applicationId} · {receipt.track === 'SCHOOL' ? 'School Track' : 'Business Track'}
               </dd>
             </div>
             <div className="rounded-2xl bento-glass-subtle p-4">
               <dt className="text-xs text-[#2F4942] dark:text-stone-400">Clearing Method &amp; Reference</dt>
               <dd className="font-mono text-xs text-[#0D1B17] dark:text-white mt-0.5 break-all">
-                {receipt.gateway} · {receipt.gatewayReference}
+                {receipt.gateway.replace(/_/g, ' ')} · {receipt.gatewayReference}
               </dd>
             </div>
             <div className="rounded-2xl bento-glass-subtle p-4">
@@ -111,8 +114,7 @@ export function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
           </dl>
 
           <div className="pt-2 text-xs text-[#2F4942] dark:text-stone-400 leading-relaxed">
-            Issued electronically by {receipt.programmeLegalName} ({receipt.programmeRcNumber}).
-            All rotating treasury settlements reconcile strictly under this legal charter. Inquiries: {receipt.supportEmail}.
+            Issued electronically by {receipt.programmeLegalName}. Support &amp; inquiries: {receipt.supportEmail}.
           </div>
         </div>
       </div>

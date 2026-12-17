@@ -40,6 +40,7 @@ import {
   DEFAULT_CAROUSEL_SLIDES,
   DEFAULT_EMAIL_TEMPLATES,
   DEFAULT_FAQ_ENTRIES,
+  DEFAULT_FORM_RULES,
   DEFAULT_FOUNDING_SPEECH,
   DEFAULT_GRANT_RULES,
   DEFAULT_HOME_HERO,
@@ -715,6 +716,7 @@ async function runSeed() {
       { key: 'privacy_policy', valueJson: DEFAULT_PRIVACY_POLICY },
       { key: 'grant_rules', valueJson: DEFAULT_GRANT_RULES },
       { key: 'email_templates', valueJson: DEFAULT_EMAIL_TEMPLATES },
+      { key: 'form_rules', valueJson: DEFAULT_FORM_RULES },
       { key: 'home_hero', valueJson: DEFAULT_HOME_HERO },
       { key: 'founding_speech', valueJson: DEFAULT_FOUNDING_SPEECH },
       { key: 'carousel_slides', valueJson: DEFAULT_CAROUSEL_SLIDES },
@@ -734,7 +736,20 @@ async function runSeed() {
     ])
     .onConflictDoNothing();
 
-  // Upgrade earlier Turn 1-3 brand identity or FAQ/Hero/Payment defaults cleanly if still matching old values
+  // Merge expanded pre-drafted email templates without overwriting existing admin edits
+  const [tplRow] = await db.select().from(settings).where(eq(settings.key, 'email_templates')).limit(1);
+  if (tplRow && typeof tplRow.valueJson === 'object') {
+    const existingTpls = tplRow.valueJson as Record<string, any>;
+    const missingKey = Object.keys(DEFAULT_EMAIL_TEMPLATES).some((k) => !existingTpls[k]);
+    if (missingKey) {
+      await db
+        .update(settings)
+        .set({ valueJson: { ...DEFAULT_EMAIL_TEMPLATES, ...existingTpls } })
+        .where(eq(settings.key, 'email_templates'));
+    }
+  }
+
+  // Upgrade earlier Turn 1-4 copy defaults cleanly if still matching previous unedited values
   const [legalRow] = await db.select().from(settings).where(eq(settings.key, 'legal_identity')).limit(1);
   if (
     legalRow &&
@@ -751,12 +766,73 @@ async function runSeed() {
   if (
     heroRow &&
     ((heroRow.valueJson as any)?.headline === 'Direct Grants for African Businesses & Accredited Schools' ||
-      (heroRow.valueJson as any)?.headline === 'Unlock Capital, Dignity & Global Recognition for Unseen Builders')
+      (heroRow.valueJson as any)?.headline === 'Unlock Capital, Dignity & Global Recognition for Unseen Builders' ||
+      String((heroRow.valueJson as any)?.subhead || '').includes('complete KYC') ||
+      String((heroRow.valueJson as any)?.captionLabel || '') === 'Co-Backed by Aliko Dangote Philanthropy & Google Africa')
   ) {
     await db
       .update(settings)
       .set({ valueJson: DEFAULT_HOME_HERO })
       .where(eq(settings.key, 'home_hero'));
+  }
+
+  const [carouselRow] = await db.select().from(settings).where(eq(settings.key, 'carousel_slides')).limit(1);
+  if (carouselRow && Array.isArray((carouselRow.valueJson as any)?.items)) {
+    const items = (carouselRow.valueJson as any).items as Array<Record<string, any>>;
+    const hasStaleSlideMedia = items.some(
+      (it) =>
+        String(it?.imageUrl || '').startsWith('/sim-media/') ||
+        it?.id === 'slide-gala-1' ||
+        it?.id === 'slide-scholars-3'
+    );
+    if (hasStaleSlideMedia && items.some((it) => it?.id === 'slide-gala-1')) {
+      await db
+        .update(settings)
+        .set({ valueJson: DEFAULT_CAROUSEL_SLIDES })
+        .where(eq(settings.key, 'carousel_slides'));
+    }
+  }
+
+  const [speechRow] = await db.select().from(settings).where(eq(settings.key, 'founding_speech')).limit(1);
+  if (
+    speechRow &&
+    (String((speechRow.valueJson as any)?.photoUrl || '').includes('founder-hendrick') ||
+      String((speechRow.valueJson as any)?.closingSignature || '').includes('RC-8942019'))
+  ) {
+    await db
+      .update(settings)
+      .set({
+        valueJson: {
+          ...(speechRow.valueJson as Record<string, unknown>),
+          photoUrl: DEFAULT_FOUNDING_SPEECH.photoUrl,
+          closingSignature: DEFAULT_FOUNDING_SPEECH.closingSignature,
+        },
+      })
+      .where(eq(settings.key, 'founding_speech'));
+  }
+
+  const [privRow] = await db.select().from(settings).where(eq(settings.key, 'privacy_policy')).limit(1);
+  if (privRow && String((privRow.valueJson as any)?.fullText || '').includes('consentPublic')) {
+    await db
+      .update(settings)
+      .set({ valueJson: DEFAULT_PRIVACY_POLICY })
+      .where(eq(settings.key, 'privacy_policy'));
+  }
+
+  const [termsRow] = await db.select().from(settings).where(eq(settings.key, 'terms_of_service')).limit(1);
+  if (termsRow && String((termsRow.valueJson as any)?.fullText || '').includes('KYC')) {
+    await db
+      .update(settings)
+      .set({ valueJson: DEFAULT_TERMS_OF_SERVICE })
+      .where(eq(settings.key, 'terms_of_service'));
+  }
+
+  const [rulesRow] = await db.select().from(settings).where(eq(settings.key, 'grant_rules')).limit(1);
+  if (rulesRow && String((rulesRow.valueJson as any)?.fullText || '').includes('KYC')) {
+    await db
+      .update(settings)
+      .set({ valueJson: DEFAULT_GRANT_RULES })
+      .where(eq(settings.key, 'grant_rules'));
   }
 
   const [payCfgRow] = await db.select().from(settings).where(eq(settings.key, 'payment_clearing_config')).limit(1);
@@ -777,7 +853,11 @@ async function runSeed() {
   const [faqRow] = await db.select().from(settings).where(eq(settings.key, 'faq_entries')).limit(1);
   if (faqRow && Array.isArray((faqRow.valueJson as any)?.items)) {
     const firstQ = String((faqRow.valueJson as any).items[0]?.question || '');
-    if (firstQ.includes('completely free') || (faqRow.valueJson as any).items.length >= 12) {
+    if (
+      firstQ.includes('completely free') ||
+      firstQ.includes('How do the ₦5,000 Individual') ||
+      (faqRow.valueJson as any).items.length >= 12
+    ) {
       await db
         .update(settings)
         .set({ valueJson: DEFAULT_FAQ_ENTRIES })
@@ -899,12 +979,54 @@ async function runSeed() {
         active: true,
       }))
     );
+  } else {
+    // Upsert Human Affairs partner & refresh stale /sim-media URLs without deleting admin custom sponsors
+    const hasHumanAffairsPartner = existingSponsors.some(
+      (s) =>
+        s.name.toLowerCase().includes('humanitarian affairs') ||
+        s.name.toLowerCase().includes('human affairs')
+    );
+    if (!hasHumanAffairsPartner) {
+      const humanAffairsSeed = seededSponsors.find((s) =>
+        s.name.toLowerCase().includes('human affairs')
+      );
+      if (humanAffairsSeed) {
+        await db.insert(sponsors).values({
+          tier: humanAffairsSeed.tier,
+          name: humanAffairsSeed.name,
+          logoUrl: humanAffairsSeed.logoUrl,
+          linkUrl: humanAffairsSeed.linkUrl,
+          roleDescription: humanAffairsSeed.roleDescription,
+          active: true,
+        });
+      }
+    }
+    for (const sp of existingSponsors) {
+      if (sp.logoUrl.startsWith('/sim-media/')) {
+        const seedMatch = seededSponsors.find(
+          (s) =>
+            s.name === sp.name ||
+            (sp.name.includes('Google') && s.name.includes('Google')) ||
+            (sp.name.includes('Federal Ministry of Industry') && s.name.includes('Federal Government Grant')) ||
+            (sp.name.includes('Dangote') && s.name.includes('Dangote'))
+        );
+        if (seedMatch) {
+          await db
+            .update(sponsors)
+            .set({ logoUrl: seedMatch.logoUrl })
+            .where(eq(sponsors.id, sp.id));
+        }
+      }
+    }
   }
 
   const existingWinners = await db.select().from(winners);
   const cycleBWinners = existingWinners.filter((w) => w.cycleId === cycleBId);
   const missingStoryFields = cycleBWinners.some((w) => !w.awardDate || !w.storyTransformation);
-  if (cycleBWinners.length < 22 || missingStoryFields) {
+  const winnerPhotoSet = new Set(cycleBWinners.map((w) => w.photoUrl));
+  const hasDuplicateWinnerPhotos = winnerPhotoSet.size < cycleBWinners.length;
+  const hasStaleWinnerMedia = cycleBWinners.some((w) => w.photoUrl.startsWith('/sim-media/'));
+  if (cycleBWinners.length < 20 || missingStoryFields) {
     const legacyWinners = existingWinners.filter((w) => w.cycleId === cycleAId && w.applicationId === null);
     if (legacyWinners.length > 0 || cycleBWinners.length > 0) {
       await db.delete(testimonials);
@@ -949,6 +1071,13 @@ async function runSeed() {
         mediaUrl: w.videoUrl,
         approved: w.approvedAt !== null,
       });
+    }
+  } else if (hasDuplicateWinnerPhotos || hasStaleWinnerMedia) {
+    for (const w of cycleBWinners) {
+      const seedMatch = seededWinners.find((sw) => sw.businessName === w.businessName && sw.publicName === w.publicName);
+      if (seedMatch && seedMatch.photoUrl !== w.photoUrl) {
+        await db.update(winners).set({ photoUrl: seedMatch.photoUrl }).where(eq(winners.id, w.id));
+      }
     }
   }
 
@@ -1502,7 +1631,7 @@ export const EXPECTED_BASELINE_COUNTS: Record<string, number> = {
   secondChances: 0,
   scores: 0,
   outboxMessages: 2,
-  settings: 14,
+  settings: 15,
 };
 
 export async function getFoundationTableCounts(): Promise<Record<string, number>> {

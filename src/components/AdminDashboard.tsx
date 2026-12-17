@@ -67,8 +67,10 @@ import {
   Cycle,
   CycleStatus,
   DemoStepResult,
+  EmailTemplateItem,
   FaqSettingItem,
   FinanceAlert,
+  FormRulesSetting,
   FoundingSpeechSetting,
   HomeHeroSetting,
   OfficialReceipt,
@@ -88,7 +90,10 @@ import {
   CreatePaymentModal,
   EditPaymentModal,
 } from './AdminPaymentControls.tsx';
+import { PartnerLogoRenderer } from './CollaboratorLogos.tsx';
+import { FeedbackMessage, FeedbackToast } from './FeedbackToast.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 import { getSimCountdown } from './TrustBar.tsx';
 
 export type AdminModuleKey =
@@ -172,6 +177,197 @@ const ALL_STATUS_ORDER = [
   'REFUNDED',
 ];
 
+const CLIENT_DEFAULT_FORM_RULES: FormRulesSetting = {
+  minStoryWords: 50,
+  maxContestants: 200,
+  allowSkipOptional: true,
+  waitBannerTitle: 'Payment Submitted — Please Wait While Your Payment Is Reviewed',
+  waitBannerMessage:
+    'We heard your submission! Our team is confirming your transfer now. Meanwhile, you can share your referral link toward the 50-referral auto-spot promise or return to any optional items you skipped.',
+};
+
+const CLIENT_DEFAULT_EMAIL_TEMPLATES: Record<string, EmailTemplateItem> = {
+  email_verification: {
+    subject: 'Verify your {{programmeName}} email address',
+    body: 'Welcome to {{programmeName}}. Use verification token {{token}} or click the confirmation link to activate your email address and unlock instant entry.',
+  },
+  welcome_registered: {
+    subject: 'Welcome to {{programmeName}} — Referral Code {{referralCode}} Ready',
+    body: 'Hello {{applicantName}}, your account is active! Complete your 5-step application at your own pace and share code {{referralCode}} to start building toward your 50-referral auto-spot.',
+  },
+  draft_saved: {
+    subject: 'Application progress saved — {{cycleName}}',
+    body: 'Hi {{applicantName}}, your application draft #{{applicationId}} ({{completenessScore}}% complete) is safely saved. Any skipped optional fields stay highlighted so you can finish them anytime.',
+  },
+  application_submitted: {
+    subject: 'Application #{{applicationId}} received — {{cycleName}} ({{track}})',
+    body: 'Hello {{applicantName}}, your {{track}} application for {{entityName}} has been submitted smoothly in {{cycleName}}. Thank you for sharing your work with {{programmeName}}.',
+  },
+  payment_submitted_wait: {
+    subject: 'Payment proof received — Please wait while your payment is reviewed (APP-{{applicationId}})',
+    body: 'Hi {{applicantName}}, we have received your transfer remark and receipt for Contestant #{{contestantNumber}} (Ref: {{referenceId}}). Please wait while our team reviews your payment. While waiting, you have {{referralsRemaining}} referrals remaining toward the 50-referral auto-spot promise!',
+  },
+  payment_approved: {
+    subject: 'Payment confirmed & entry published — Contestant #{{contestantNumber}}',
+    body: 'Great news {{applicantName}}! Your payment (Ref: {{referenceId}}) has been confirmed and your Contestant #{{contestantNumber}} slot is now officially published in {{cycleName}}.',
+  },
+  payment_receipt: {
+    subject: 'Official Payment Receipt {{receiptNumber}} — {{programmeName}}',
+    body: 'Payment of {{currency}} {{amount}} confirmed via {{gateway}} (Ref: {{gatewayReference}}) for APP-{{applicationId}}. Receipt Number: {{receiptNumber}}.',
+  },
+  screening_passed: {
+    subject: 'Screening passed — APP-{{applicationId}} moving to monthly review',
+    body: 'Congratulations {{applicantName}}, {{entityName}} passed initial review for {{cycleName}}. Please watch your dashboard and Messages & Receipts for your next update.',
+  },
+  screening_failed: {
+    subject: 'Review update for APP-{{applicationId}} — How to refine & re-enter',
+    body: 'Hello {{applicantName}}, your entry APP-{{applicationId}} requires a quick update ({{reason}}). You can edit your draft or re-enter the next monthly round with step-by-step tips unlocked.',
+  },
+  referral_milestone: {
+    subject: '50-Referral Milestone Reached — Priority Spot Unlocked!',
+    body: 'Congratulations {{applicantName}}! You reached {{target}} verified referrals and unlocked a guaranteed priority spot in {{programmeName}}.',
+  },
+  reroll_activated: {
+    subject: 'Next-Month Re-Entry active — Winning tips unlocked for APP-{{applicationId}}',
+    body: 'Hi {{applicantName}}, your next-month re-entry into {{cycleName}} is active (Fee: {{currency}} {{rerollFee}}). Helpful starter and continuation tips are now visible across your 5-step application.',
+  },
+  second_chance: {
+    subject: 'Free second-chance re-entry invitation — {{cycleName}}',
+    body: 'Hello {{applicantName}}, we carried your previous work forward with a free re-entry invitation in {{cycleName}}. Confirm in one tap from your dashboard.',
+  },
+  award_selection: {
+    subject: 'Monthly Selection Notice — {{cycleName}}',
+    body: 'Update regarding your application APP-{{applicationId}} in {{cycleName}}. Please log into your portal to view your selection status, refund/disbursement schedule, and next steps.',
+  },
+  support_reply: {
+    subject: 'Support desk reply from {{programmeName}}',
+    body: 'Hello {{applicantName}}, our support team replied to your message: "{{replyExcerpt}}". Open the support chatbox anytime to continue the conversation.',
+  },
+};
+
+const EMAIL_TEMPLATE_LABELS: Record<string, string> = {
+  email_verification: '1. Email Verification',
+  welcome_registered: '2. Welcome & Referral Code',
+  draft_saved: '3. Application Draft Saved',
+  application_submitted: '4. Application Submitted',
+  payment_submitted_wait: '5. Payment Submitted (Please Wait)',
+  payment_approved: '6. Payment Approved & Auto-Published',
+  payment_receipt: '7. Official Payment Receipt',
+  screening_passed: '8. Initial Review Passed',
+  screening_failed: '9. Review Update & Refinement',
+  referral_milestone: '10. 50-Referral Auto-Spot Unlocked',
+  reroll_activated: '11. Next-Month Re-Entry & Tips Unlocked',
+  second_chance: '12. Free Second-Chance Invitation',
+  award_selection: '13. Final Round Selection Notice',
+  support_reply: '14. Support Chat Reply Alert',
+};
+
+interface AdminUserPromptItem {
+  key: string;
+  label: string;
+  category: 'ADMIN_NOTICE' | 'FINANCE' | 'SCREENING' | 'WINNER';
+  subject: string;
+  body: string;
+}
+
+function buildAdminUserPrompts(
+  u: AuthUser,
+  settingsMap: Record<string, any>
+): AdminUserPromptItem[] {
+  const legal = (settingsMap?.legal_identity || {}) as Record<string, string>;
+  const programmeName = legal.programmeName || 'Pan-African Grant Foundation';
+  const supportEmail = legal.supportEmail || 'grants@paeegf.org';
+  const displayName =
+    u.fullName?.trim() || (u.email ? u.email.split('@')[0] : 'Applicant');
+  const appRef = u.latestAppId ? `APP-${u.latestAppId}` : 'your application';
+  const spotLabel = u.latestContestantNumber
+    ? `Contestant #${u.latestContestantNumber}`
+    : 'your monthly spot';
+  const refCode = u.referralCode || `PAEEGF-${u.id}79`;
+  const refCount = u.referralsCount ?? 0;
+  const refRemaining = u.referralsRemaining ?? Math.max(0, 50 - refCount);
+  const bankSummary = u.bankName
+    ? `${u.bankName} (${u.bankAccountNumber || 'account pending'})`
+    : 'your registered payout bank account';
+
+  return [
+    {
+      key: 'welcome_continue',
+      label: '1. Welcome & Continue Application',
+      category: 'ADMIN_NOTICE',
+      subject: `Welcome to ${programmeName} — Complete ${appRef}`,
+      body: `Hello ${displayName},\n\nThank you for joining the ${programmeName}. Your portal account (${u.email}) and personal referral code (${refCode}) are active.\n\nPlease sign in to complete your 5-step application and unlock your designated payment details on Step 5. You currently have ${refCount} of 50 verified referrals toward a guaranteed priority spot.\n\nNeed assistance? Reply to ${supportEmail} or message us in the portal Support Chatbox.\n\nWarm regards,\n${programmeName} Support Desk`,
+    },
+    {
+      key: 'payment_under_review',
+      label: '2. Payment Proof Under Review',
+      category: 'FINANCE',
+      subject: `Payment Proof Received for ${appRef} — Under Review`,
+      body: `Hello ${displayName},\n\nWe have received your payment transfer details for ${appRef} (${spotLabel}). Please wait while our finance desk confirms your transfer.\n\nWhile we verify, you can share your referral link/code (${refCode}) — you have ${refRemaining} referrals remaining toward the 50-referral auto-spot promise — or return to fill in any optional questions you skipped.\n\nWarm regards,\n${programmeName} Finance Desk\n${supportEmail}`,
+    },
+    {
+      key: 'payment_confirmed',
+      label: '3. Payment Confirmed & Spot Active',
+      category: 'FINANCE',
+      subject: `Confirmed: ${spotLabel} is Active in This Month's 200-Spot Round`,
+      body: `Congratulations ${displayName},\n\nYour payment for ${appRef} has been confirmed and ${spotLabel} is now officially active inside this month's 200-spot round!\n\nKey upcoming dates:\n- Registration closes on the 21st\n- Winner outreach & verification: 22nd–24th\n- Public announcement & disbursement (${bankSummary}): 25th–31st\n\nWarm regards,\n${programmeName} Administration\n${supportEmail}`,
+    },
+    {
+      key: 'winner_outreach',
+      label: '4. Winner Outreach (22nd–24th)',
+      category: 'WINNER',
+      subject: `URGENT Winner Outreach: ${appRef} Selected for Verification (${programmeName})`,
+      body: `Congratulations ${displayName}!\n\nFollowing independent evaluation, ${appRef}${u.entityName ? ` (${u.entityName})` : ''} has been selected among this month's top 50 recipients.\n\nPlease confirm your payout account (${bankSummary}) and contact details (${u.phone || u.whatsappNumber || u.email}) by replying to ${supportEmail} or confirming inside your portal before the 25th public announcement so your grant, 100% fee refund, and 1-week entrepreneurship tour schedule can be finalized.\n\nWarm regards,\n${programmeName} Award Board`,
+    },
+    {
+      key: 'complete_optional',
+      label: '5. Complete Optional / Skipped Items',
+      category: 'SCREENING',
+      subject: `Quick Tip to Strengthen ${appRef} (${programmeName})`,
+      body: `Hello ${displayName},\n\nYour application ${appRef} is safely stored in our system. To boost your review score before the 21st close, you can sign in anytime and add any optional details you skipped earlier (such as your organization story, bank account details, or supporting file).\n\nIf you need a hand, message us directly in Support Chat or reply to ${supportEmail}.\n\nBest regards,\n${programmeName} Screening Desk`,
+    },
+    {
+      key: 'referral_progress',
+      label: '6. 50-Referral Progress Update',
+      category: 'ADMIN_NOTICE',
+      subject: `Referral Progress: ${refCount}/50 Verified (${refRemaining} Remaining) — ${refCode}`,
+      body: `Hello ${displayName},\n\nYou currently have ${refCount} verified referrals recorded on code ${refCode} (${refRemaining} remaining to reach the 50-referral auto-spot milestone).\n\nShare your referral code with founders, schools, and community builders so every new registration helps your progress.\n\nWarm regards,\n${programmeName} Community Desk\n${supportEmail}`,
+    },
+    {
+      key: 'next_month_reentry',
+      label: '7. Next-Month Re-Entry (₦1,500)',
+      category: 'ADMIN_NOTICE',
+      subject: `Continue Your Journey: Next-Month Re-Entry (₦1,500) + Winning Tips for ${appRef}`,
+      body: `Hello ${displayName},\n\nYour work in ${appRef} does not stop here. You can carry your details forward into the next monthly round for just ₦1,500 — and section-by-section winning tips will unlock automatically inside your 5-step workspace.\n\nSign in and click "Re-Enter Next Month" on your portal overview to resume immediately.\n\nWarm regards,\n${programmeName} Support Desk\n${supportEmail}`,
+    },
+  ];
+}
+
+function formatFullUserDossierText(u: AuthUser): string {
+  const lines = [
+    `=== APPLICANT & ACCOUNT DOSSIER (#${u.id}) ===`,
+    `Full Name: ${u.fullName || 'Not set'}`,
+    `Pronoun / Preference: ${u.pronoun || 'Not specified'}`,
+    `Email: ${u.email}`,
+    `Phone: ${u.phone || 'Not provided'}`,
+    `WhatsApp: ${u.whatsappNumber || 'Not provided'}`,
+    `Preferred Contact: ${u.preferredContact || 'Not specified'}`,
+    `Location: ${[u.city, u.state, u.country].filter(Boolean).join(', ') || 'Not provided'}`,
+    `Role & Status: ${u.role} | ${u.active === false ? 'DEACTIVATED' : 'ACTIVE'}`,
+    `Referral Code: ${u.referralCode || `PAEEGF-${u.id}79`} (${u.referralsCount ?? 0}/50 referrals · ${u.referralsRemaining ?? 50} remaining)`,
+    `Application Count: ${u.applicationsCount ?? 0}`,
+    `Latest Application: ${u.latestAppId ? `APP-${u.latestAppId}` : 'None yet'}`,
+    `Track / Tier: ${u.latestTrack || 'N/A'} / ${u.latestEntryTier || 'INDIVIDUAL'}`,
+    `Monthly Spot #: ${u.latestContestantNumber ? `#${u.latestContestantNumber}` : 'Unassigned'}`,
+    `Application Status: ${u.latestStatus || 'N/A'} (Payment: ${u.latestPaymentStatus || 'N/A'})`,
+    `Project / Goal Title: ${u.latestProjectTitle || 'Not filled'}`,
+    `Venture / School Name: ${u.entityName || 'Not filled'}`,
+    `Payout Bank: ${u.bankName || 'N/A'} | Acc No: ${u.bankAccountNumber || 'N/A'} | Acc Name: ${u.bankAccountName || 'N/A'}`,
+    `Registered At: ${u.createdAt ? new Date(u.createdAt).toLocaleString() : 'N/A'}`,
+  ];
+  return lines.join('\n');
+}
+
 function computePreviewScore(track: string, rubric: Record<string, number>): number {
   const criteria = track === 'SCHOOL' ? schoolRubricCriteria : rubricCriteria;
   const total = criteria.reduce((acc, c) => acc + (Number(rubric[c.key]) || 0), 0);
@@ -193,6 +389,7 @@ export function AdminDashboard({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [userScopeFilter, setUserScopeFilter] = useState<'ALL' | 'SEEDED' | 'REGISTERED'>('ALL');
+  const [userSearchQuery, setUserSearchQuery] = useState('');
 
   // Core overview datasets
   const [cycles, setCycles] = useState<Cycle[]>([]);
@@ -222,6 +419,12 @@ export function AdminDashboard({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<OfficialReceipt | null>(null);
+
+  const toastMsg: FeedbackMessage | null = error
+    ? { type: 'err', text: error }
+    : feedback
+      ? { type: 'ok', text: feedback }
+      : null;
 
   // Confirmation modal state for critical actions
   const [confirmModal, setConfirmModal] = useState<{
@@ -345,7 +548,7 @@ export function AdminDashboard({
     id: null,
     tier: 'CO_FUNDER',
     name: '',
-    logoUrl: '/src/assets/images/business_award_woman_1797129968364.jpg',
+    logoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
     linkUrl: '',
     roleDescription: '',
     active: true,
@@ -360,6 +563,8 @@ export function AdminDashboard({
     | 'carousel_slides'
     | 'faq_entries'
     | 'legal_identity'
+    | 'form_rules'
+    | 'email_templates'
     | 'refund_policy'
     | 'terms_of_service'
     | 'privacy_policy'
@@ -386,6 +591,12 @@ export function AdminDashboard({
   });
   const [faqItemsDraft, setFaqItemsDraft] = useState<FaqSettingItem[]>([]);
   const [legalIdDraft, setLegalIdDraft] = useState<Record<string, string>>({});
+  const [formRulesDraft, setFormRulesDraft] = useState<FormRulesSetting>({
+    ...CLIENT_DEFAULT_FORM_RULES,
+  });
+  const [emailTemplatesDraft, setEmailTemplatesDraft] = useState<Record<string, EmailTemplateItem>>({
+    ...CLIENT_DEFAULT_EMAIL_TEMPLATES,
+  });
   const [docTitleDraft, setDocTitleDraft] = useState('');
   const [docBodyDraft, setDocBodyDraft] = useState('');
 
@@ -421,10 +632,17 @@ export function AdminDashboard({
     allowedRoutes: [],
   });
   const [savingUserProfile, setSavingUserProfile] = useState(false);
+  const [crmUser, setCrmUser] = useState<AuthUser | null>(null);
+  const [crmPromptKey, setCrmPromptKey] = useState('welcome_continue');
+  const [crmSubject, setCrmSubject] = useState('');
+  const [crmBody, setCrmBody] = useState('');
+  const [crmActionBusy, setCrmActionBusy] = useState(false);
+  const [supportPromptKey, setSupportPromptKey] = useState('');
 
   // Outbox module
   const [composeTo, setComposeTo] = useState('');
   const [composeCat, setComposeCat] = useState('ADMIN_NOTICE');
+  const [composeTemplateKey, setComposeTemplateKey] = useState('');
   const [composeSubj, setComposeSubj] = useState('');
   const [composeBody, setComposeBody] = useState('');
   const [editOutboxId, setEditOutboxId] = useState<number | null>(null);
@@ -779,6 +997,8 @@ export function AdminDashboard({
         setReconcileNote('');
       } else if (previewWinner) {
         setPreviewWinner(null);
+      } else if (crmUser && !crmActionBusy) {
+        setCrmUser(null);
       } else if (editingUserProfile && !savingUserProfile) {
         setEditingUserProfile(null);
       } else if (mobileNavOpen) {
@@ -787,7 +1007,7 @@ export function AdminDashboard({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmBusy, confirmModal, editingUserProfile, mobileNavOpen, previewWinner, reconcileTarget, savingUserProfile]);
+  }, [confirmBusy, confirmModal, crmActionBusy, crmUser, editingUserProfile, mobileNavOpen, previewWinner, reconcileTarget, savingUserProfile]);
 
   // Auto-navigate when an Admin notification points to a specific Admin module
   useEffect(() => {
@@ -840,6 +1060,24 @@ export function AdminDashboard({
       );
     } else if (cmsTab === 'legal_identity' && settingsMap.legal_identity) {
       setLegalIdDraft({ ...settingsMap.legal_identity });
+    } else if (cmsTab === 'form_rules') {
+      setFormRulesDraft({
+        ...CLIENT_DEFAULT_FORM_RULES,
+        ...(settingsMap.form_rules || {}),
+      });
+    } else if (cmsTab === 'email_templates') {
+      const savedMap = (settingsMap.email_templates || {}) as Record<string, EmailTemplateItem>;
+      const merged: Record<string, EmailTemplateItem> = {};
+      const allKeys = Array.from(
+        new Set([...Object.keys(CLIENT_DEFAULT_EMAIL_TEMPLATES), ...Object.keys(savedMap)])
+      );
+      for (const k of allKeys) {
+        merged[k] = {
+          subject: savedMap[k]?.subject || CLIENT_DEFAULT_EMAIL_TEMPLATES[k]?.subject || '',
+          body: savedMap[k]?.body || CLIENT_DEFAULT_EMAIL_TEMPLATES[k]?.body || '',
+        };
+      }
+      setEmailTemplatesDraft(merged);
     } else if (
       cmsTab === 'refund_policy' ||
       cmsTab === 'terms_of_service' ||
@@ -880,6 +1118,41 @@ export function AdminDashboard({
     } finally {
       setConfirmBusy(false);
     }
+  }
+
+  function openCrmModalForUser(u: AuthUser, initialPromptKey?: string) {
+    const prompts = buildAdminUserPrompts(u, settingsMap);
+    const chosen =
+      (initialPromptKey && prompts.find((p) => p.key === initialPromptKey)) ||
+      (u.latestPaymentStatus === 'SUBMITTED_PROOF'
+        ? prompts.find((p) => p.key === 'payment_under_review')
+        : u.latestPaymentStatus === 'CONFIRMED'
+          ? prompts.find((p) => p.key === 'payment_confirmed')
+          : u.latestStatus === 'SELECTED'
+            ? prompts.find((p) => p.key === 'winner_outreach')
+            : prompts[0]) ||
+      prompts[0];
+    setCrmUser(u);
+    setCrmPromptKey(chosen.key);
+    setCrmSubject(chosen.subject);
+    setCrmBody(chosen.body);
+  }
+
+  async function copyAdminText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback(`Copied ${label} to clipboard.`);
+    } catch {
+      setError('Clipboard access was blocked by the browser. Please select and copy manually.');
+    }
+  }
+
+  function openGmailComposeWindow(toEmail: string, subject: string, body: string) {
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      toEmail
+    )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+    setFeedback(`Opened Gmail compose pre-filled for ${toEmail}.`);
   }
 
   async function handleDownloadCsv(
@@ -1393,7 +1666,7 @@ export function AdminDashboard({
         id: null,
         tier: 'CO_FUNDER',
         name: '',
-        logoUrl: '/sim-media/partner-google-africa.jpg',
+        logoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
         linkUrl: '',
         roleDescription: '',
         active: true,
@@ -1422,6 +1695,10 @@ export function AdminDashboard({
       setFaqItemsDraft([...NEW_YEAR_PREDRAFTS.faq_entries]);
     } else if (cmsTab === 'legal_identity') {
       setLegalIdDraft({ ...NEW_YEAR_PREDRAFTS.policies.legal_identity });
+    } else if (cmsTab === 'form_rules') {
+      setFormRulesDraft({ ...CLIENT_DEFAULT_FORM_RULES });
+    } else if (cmsTab === 'email_templates') {
+      setEmailTemplatesDraft({ ...CLIENT_DEFAULT_EMAIL_TEMPLATES });
     } else {
       const doc = NEW_YEAR_PREDRAFTS.policies[cmsTab];
       if (doc && 'title' in doc) {
@@ -1430,7 +1707,9 @@ export function AdminDashboard({
       }
     }
     setFeedback(
-      `Loaded New Year 2027 pre-draft into "${cmsTab}" editor (STAGED ONLY — public site stays unchanged until you click Publish).`
+      cmsTab === 'form_rules' || cmsTab === 'email_templates'
+        ? `Restored recommended defaults into "${cmsTab}" editor (STAGED ONLY — click Publish to push live).`
+        : `Loaded New Year 2027 pre-draft into "${cmsTab}" editor (STAGED ONLY — public site stays unchanged until you click Publish).`
     );
   }
 
@@ -1448,6 +1727,14 @@ export function AdminDashboard({
         valueJson = { items: faqItemsDraft };
       } else if (cmsTab === 'legal_identity') {
         valueJson = { ...legalIdDraft };
+      } else if (cmsTab === 'form_rules') {
+        valueJson = {
+          ...formRulesDraft,
+          minStoryWords: Math.max(20, Math.min(300, Number(formRulesDraft.minStoryWords) || 50)),
+          maxContestants: Math.max(10, Math.min(2000, Number(formRulesDraft.maxContestants) || 200)),
+        };
+      } else if (cmsTab === 'email_templates') {
+        valueJson = { ...emailTemplatesDraft };
       } else {
         valueJson = { title: docTitleDraft, fullText: docBodyDraft };
       }
@@ -1512,9 +1799,14 @@ export function AdminDashboard({
       setExpandedUserAuditId(null);
       return;
     }
-    const res = await apiFetch<{ logs: AuditLogRow[] }>(`/api/admin/users/${uId}/audit`);
-    setUserAuditLogs(res.logs || []);
-    setExpandedUserAuditId(uId);
+    setError(null);
+    try {
+      const res = await apiFetch<{ logs: AuditLogRow[] }>(`/api/admin/users/${uId}/audit`);
+      setUserAuditLogs(res.logs || []);
+      setExpandedUserAuditId(uId);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load user audit activity.');
+    }
   }
 
   async function handleUpdateAdminPin(e: React.FormEvent) {
@@ -1909,30 +2201,13 @@ export function AdminDashboard({
         </div>
 
         <div className="p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
-          {feedback && (
-            <div className="rounded-2xl border border-emerald-600/40 bg-emerald-500/10 backdrop-blur-md px-4 py-3 text-xs text-[#0B5335] dark:text-emerald-200 flex items-center justify-between gap-4">
-              <span>{feedback}</span>
-              <button
-                type="button"
-                onClick={() => setFeedback(null)}
-                className="btn-secondary !min-h-7 !py-0.5 !px-2.5 text-[11px] font-mono shrink-0"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-          {error && (
-            <div className="rounded-2xl border border-red-500/40 bg-red-500/10 backdrop-blur-md px-4 py-3 text-xs text-red-900 dark:text-red-200 flex items-center justify-between gap-4">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => setError(null)}
-                className="btn-danger !min-h-7 !py-0.5 !px-2.5 text-[11px] font-mono shrink-0"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
+          <FeedbackToast
+            feedback={toastMsg}
+            onDismiss={() => {
+              setFeedback(null);
+              setError(null);
+            }}
+          />
 
           {/* =============================================================== */}
           {/* MODULE 1: OVERVIEW                                              */}
@@ -2649,12 +2924,13 @@ export function AdminDashboard({
                       <th className="px-4 py-3">Tier &amp; Track</th>
                       <th className="px-4 py-3">Payment &amp; Status</th>
                       <th className="px-4 py-3">Remark / Proof</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-emerald-950/10 dark:divide-emerald-400/15">
                     {(!contestantPool || contestantPool.entries.length === 0) ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-[#2F4942] dark:text-stone-400">
+                        <td colSpan={6} className="px-4 py-8 text-center text-[#2F4942] dark:text-stone-400">
                           No numbered contestant slots (1–200) claimed in the active cycle yet.
                         </td>
                       </tr>
@@ -2698,6 +2974,25 @@ export function AdminDashboard({
                                 <ExternalLink className="w-3 h-3" /> Receipt Proof
                               </a>
                             )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedAppId(entry.applicationId);
+                                setActiveModule('applications');
+                              }}
+                              className="btn-secondary !min-h-8 !py-1 !px-2.5 text-[11px]"
+                            >
+                              Inspect App
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveModule('payments')}
+                              className="btn-primary !min-h-8 !py-1 !px-2.5 text-[11px]"
+                            >
+                              Verify Payment
+                            </button>
                           </td>
                         </tr>
                       ))
@@ -3817,7 +4112,7 @@ export function AdminDashboard({
                                     [cand.id]: { ...d, photoUrl: e.target.value },
                                   }))
                                 }
-                                placeholder="/sim-media/winner-biz-1.jpg (optional until moderation)"
+                                placeholder="/src/assets/images/business_award_woman_1797129968364.jpg (optional until moderation)"
                                 className="glass-input px-2.5 py-1.5 font-mono rounded-xl"
                               />
                               <input
@@ -3896,7 +4191,7 @@ export function AdminDashboard({
                             {w.consentPublic ? 'CONSENTED' : 'WITHHELD'}
                           </td>
                           <td className="px-4 py-3 font-mono text-[#0B5335] dark:text-emerald-300">
-                            {w.approvedAt ? 'APPROVED & PUBLIC' : w.mediaStatus || 'PENDING_MEDIA'}
+                            {w.approvedAt ? 'APPROVED & PUBLIC' : w.mediaStatus || 'Awaiting Media Release'}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <button
@@ -3995,15 +4290,15 @@ export function AdminDashboard({
                   >
                     <div className="lg:col-span-4 aspect-[4/3] lg:aspect-auto bg-black/5 dark:bg-white/5 border-b lg:border-b-0 lg:border-r border-emerald-950/15 dark:border-emerald-400/20 flex items-center justify-center">
                       {d.photoUrl ? (
-                        <img
+                        <ResilientImage
                           src={d.photoUrl}
                           alt={d.publicName || w.publicName}
-                          referrerPolicy="no-referrer"
+                          fallbackLabel={d.publicName || w.businessName}
                           className="w-full h-full object-cover"
                         />
                       ) : (
                         <span className="text-xs font-mono text-[#2F4942] dark:text-stone-400 px-4 text-center">
-                          NO PHOTO PROVIDED (ANONYMIZED PUBLICLY)
+                          Awaiting Winner Portrait (Protected Until Consent)
                         </span>
                       )}
                     </div>
@@ -4013,7 +4308,7 @@ export function AdminDashboard({
                           WINNER #{w.id} · {w.track} · {w.country}
                         </span>
                         <span className="font-mono font-semibold text-[#0B5335] dark:text-emerald-300">
-                          {w.approvedAt ? 'PUBLISHED' : w.mediaStatus || 'PENDING_MEDIA'}
+                          {w.approvedAt ? 'PUBLISHED' : w.mediaStatus || 'Awaiting Media Release'}
                         </span>
                       </div>
                       <h3 className="font-serif text-xl font-semibold text-[#0D1B17] dark:text-white">
@@ -4227,7 +4522,7 @@ export function AdminDashboard({
                           id: null,
                           tier: 'CO_FUNDER',
                           name: '',
-                          logoUrl: '/sim-media/partner-google-africa.jpg',
+                          logoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
                           linkUrl: '',
                           roleDescription: '',
                           active: true,
@@ -4238,6 +4533,73 @@ export function AdminDashboard({
                       Reset to Create New
                     </button>
                   )}
+                </div>
+
+                {/* Official Collaborator Quick Presets */}
+                <div className="flex flex-wrap items-center gap-2 bento-glass-subtle rounded-2xl p-3">
+                  <span className="font-mono text-[11px] font-semibold text-[#92400E] dark:text-amber-300 mr-1">
+                    Collaborator Presets:
+                  </span>
+                  {(
+                    [
+                      {
+                        label: 'Federal Gov Grant',
+                        tier: 'LEAD_FEDERAL' as SponsorTier,
+                        name: 'Federal Government Grant & Ministry of Industry, Trade & Investment',
+                        logoUrl: '/src/assets/images/partner_sovereign_ministries_1795358415252.jpg',
+                        linkUrl: 'https://fmiti.gov.ng/',
+                        roleDescription:
+                          'Official Federal Government Grant collaborator providing national enterprise recognition, MSME charter coordination, and sovereign programme alignment.',
+                      },
+                      {
+                        label: 'Human Affairs Services',
+                        tier: 'LEAD_FEDERAL' as SponsorTier,
+                        name: 'Federal Ministry of Humanitarian Affairs & Human Affairs Services',
+                        logoUrl: '/src/assets/images/human_affairs_community_grant_1797464485209.jpg',
+                        linkUrl: 'https://fmhds.gov.ng/',
+                        roleDescription:
+                          'Official Human Affairs collaborator guiding community welfare outreach, youth social protection, and underserved household inclusion across monthly cohorts.',
+                      },
+                      {
+                        label: 'Google Africa',
+                        tier: 'IN_KIND' as SponsorTier,
+                        name: 'Google — Official Technology, Search & Google Africa Collaborator',
+                        logoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
+                        linkUrl: 'https://about.google/intl/ALL_africa/',
+                        roleDescription:
+                          'Official Google collaborator powering cloud infrastructure, developer readiness mentorship, workspace tooling, and digital growth resources for grant winners.',
+                      },
+                      {
+                        label: 'Dangote Philanthropy',
+                        tier: 'PATRON' as SponsorTier,
+                        name: 'Aliko Dangote Philanthropy',
+                        logoUrl: '/src/assets/images/capital_endowment_vault_1797464484902.jpg',
+                        linkUrl: 'https://www.alikodangotefoundation.org/',
+                        roleDescription:
+                          'Lead Humanitarian & Industrial Endowment Patron strengthening youth health, agro-processing, and community capital awards.',
+                      },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setSponsorLinkError(null);
+                        setSponsorDraft((p) => ({
+                          ...p,
+                          tier: preset.tier,
+                          name: preset.name,
+                          logoUrl: preset.logoUrl,
+                          linkUrl: preset.linkUrl,
+                          roleDescription: preset.roleDescription,
+                          active: true,
+                        }));
+                      }}
+                      className="btn-secondary !min-h-7 !py-1 !px-2.5 text-[11px]"
+                    >
+                      + {preset.label}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4349,11 +4711,7 @@ export function AdminDashboard({
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3">
-                        <img
-                          src={sp.logoUrl}
-                          alt={sp.name}
-                          className="w-12 h-12 object-cover rounded-xl border border-emerald-950/15 dark:border-white/15"
-                        />
+                        <PartnerLogoRenderer sponsor={sp} compact />
                         <span
                           className={`font-mono px-2.5 py-0.5 rounded-lg border ${
                             sp.active
@@ -4462,6 +4820,8 @@ export function AdminDashboard({
                     ['carousel_slides', '3D Celebration Carousel'],
                     ['faq_entries', 'FAQ Manager'],
                     ['legal_identity', 'Trust Bar & Support Email'],
+                    ['form_rules', '5-Step Rules & Wait Screen'],
+                    ['email_templates', 'Pre-Drafted Emails (14)'],
                     ['refund_policy', 'Refund & Rotation Policy'],
                     ['terms_of_service', 'Terms'],
                     ['privacy_policy', 'Privacy Charter'],
@@ -4895,6 +5255,173 @@ export function AdminDashboard({
                   </div>
                 )}
 
+                {cmsTab === 'form_rules' && (
+                  <div className="space-y-4">
+                    <div className="bento-glass-subtle rounded-2xl p-4 space-y-1">
+                      <div className="font-semibold text-sm text-[#0D1B17] dark:text-white">
+                        Streamlined 5-Step Application Rules &amp; Post-Payment Wait Screen
+                      </div>
+                      <p className="text-[#2F4942] dark:text-stone-300">
+                        Adjust the minimum story length (default 50 words), cohort pool size, optional field skip behavior, and the live waiting banner shown immediately after payment submission across all devices.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block font-medium mb-1">
+                          Minimum Main Story Words
+                        </label>
+                        <input
+                          type="number"
+                          min={20}
+                          max={300}
+                          value={formRulesDraft.minStoryWords}
+                          onChange={(e) =>
+                            setFormRulesDraft((p) => ({
+                              ...p,
+                              minStoryWords: Number(e.target.value) || 50,
+                            }))
+                          }
+                          className="glass-input w-full px-3 py-2 font-mono rounded-xl"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium mb-1">
+                          Monthly Cohort Contestant Pool Limit
+                        </label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={2000}
+                          value={formRulesDraft.maxContestants}
+                          onChange={(e) =>
+                            setFormRulesDraft((p) => ({
+                              ...p,
+                              maxContestants: Number(e.target.value) || 200,
+                            }))
+                          }
+                          className="glass-input w-full px-3 py-2 font-mono rounded-xl"
+                        />
+                      </div>
+                      <div className="flex items-end pb-2">
+                        <label className="flex items-center gap-2 cursor-pointer font-medium">
+                          <input
+                            type="checkbox"
+                            checked={formRulesDraft.allowSkipOptional}
+                            onChange={(e) =>
+                              setFormRulesDraft((p) => ({
+                                ...p,
+                                allowSkipOptional: e.target.checked,
+                              }))
+                            }
+                            className="accent-[#0B5335]"
+                          />
+                          <span>Allow skipping optional steps &amp; backtracking later</span>
+                        </label>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">
+                        Post-Payment Wait Banner Headline
+                      </label>
+                      <input
+                        value={formRulesDraft.waitBannerTitle}
+                        onChange={(e) =>
+                          setFormRulesDraft((p) => ({
+                            ...p,
+                            waitBannerTitle: e.target.value,
+                          }))
+                        }
+                        className="glass-input w-full px-3 py-2 font-semibold rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">
+                        Post-Payment Wait Banner Message
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={formRulesDraft.waitBannerMessage}
+                        onChange={(e) =>
+                          setFormRulesDraft((p) => ({
+                            ...p,
+                            waitBannerMessage: e.target.value,
+                          }))
+                        }
+                        className="glass-input w-full px-3 py-2 rounded-xl"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {cmsTab === 'email_templates' && (
+                  <div className="space-y-4">
+                    <div className="bento-glass-subtle rounded-2xl p-4 space-y-1">
+                      <div className="font-semibold text-sm text-[#0D1B17] dark:text-white">
+                        Pre-Drafted Email Updates (Synced Across Portal &amp; Outbox)
+                      </div>
+                      <p className="text-[#2F4942] dark:text-stone-300">
+                        Edit the subject and message text sent automatically at each milestone. Merge placeholders like{' '}
+                        <span className="font-mono">{'{{applicantName}}'}</span>,{' '}
+                        <span className="font-mono">{'{{cycleName}}'}</span>,{' '}
+                        <span className="font-mono">{'{{contestantNumber}}'}</span>, and{' '}
+                        <span className="font-mono">{'{{referralsRemaining}}'}</span> stay active when preserved.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {Object.entries(emailTemplatesDraft).map(([key, tpl]) => (
+                        <div key={key} className="bento-glass-subtle rounded-2xl p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#0B5335] dark:text-emerald-300">
+                              {EMAIL_TEMPLATE_LABELS[key] || key.replace(/_/g, ' ')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const def = CLIENT_DEFAULT_EMAIL_TEMPLATES[key];
+                                if (!def) return;
+                                setEmailTemplatesDraft((p) => ({
+                                  ...p,
+                                  [key]: { ...def },
+                                }));
+                              }}
+                              className="btn-secondary !min-h-7 !py-0.5 !px-2 text-[11px]"
+                            >
+                              Reset Default
+                            </button>
+                          </div>
+                          <div>
+                            <label className="block font-medium mb-1">Email Subject</label>
+                            <input
+                              value={tpl.subject}
+                              onChange={(e) =>
+                                setEmailTemplatesDraft((p) => ({
+                                  ...p,
+                                  [key]: { ...p[key], subject: e.target.value },
+                                }))
+                              }
+                              className="glass-input w-full px-3 py-1.5 font-semibold rounded-xl"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-medium mb-1">Email Body</label>
+                            <textarea
+                              rows={3}
+                              value={tpl.body}
+                              onChange={(e) =>
+                                setEmailTemplatesDraft((p) => ({
+                                  ...p,
+                                  [key]: { ...p[key], body: e.target.value },
+                                }))
+                              }
+                              className="glass-input w-full px-3 py-1.5 leading-relaxed rounded-xl"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {(cmsTab === 'refund_policy' ||
                   cmsTab === 'terms_of_service' ||
                   cmsTab === 'privacy_policy' ||
@@ -5061,52 +5588,71 @@ export function AdminDashboard({
                 </button>
               </form>
 
-              <div className="bento-glass rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <div className="font-serif text-lg font-semibold text-[#0D1B17] dark:text-white">
-                    Foundation Accounts &amp; Seeded Role Registry
+              <div className="bento-glass rounded-3xl p-4 sm:p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-serif text-lg font-semibold text-[#0D1B17] dark:text-white">
+                      Complete User Registry, Stored Details &amp; Pre-Drafted Prompts
+                    </div>
+                    <p className="text-[#2F4942] dark:text-stone-300">
+                      All registered user profiles, contacts, locations, bank payout details, and referral counts are stored here with 1-click Copy &amp; Gmail / Support pre-drafted prompts.
+                    </p>
                   </div>
-                  <p className="text-[#2F4942] dark:text-stone-300">
-                    Seeded role and sample applicant accounts are hidden from public login screens and managed exclusively by Super Admin here.
-                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['ALL', `All (${usersList.length})`],
+                        [
+                          'SEEDED',
+                          `Seeded Accounts (${
+                            usersList.filter(
+                              (x) =>
+                                x.email.endsWith('@sim.local') || x.email.endsWith('@paeegf.org')
+                            ).length
+                          })`,
+                        ],
+                        [
+                          'REGISTERED',
+                          `Registered Applicants (${
+                            usersList.filter(
+                              (x) =>
+                                !x.email.endsWith('@sim.local') && !x.email.endsWith('@paeegf.org')
+                            ).length
+                          })`,
+                        ],
+                      ] as const
+                    ).map(([scopeKey, label]) => (
+                      <button
+                        key={scopeKey}
+                        type="button"
+                        onClick={() => setUserScopeFilter(scopeKey)}
+                        className={`px-3 py-1.5 rounded-xl font-mono font-semibold border transition-colors cursor-pointer ${
+                          userScopeFilter === scopeKey
+                            ? 'bg-[#0B5335] text-white border-[#073B25] dark:bg-emerald-400 dark:text-[#04130D] dark:border-emerald-300'
+                            : 'bento-glass-subtle border-emerald-950/15 dark:border-emerald-400/20 text-[#2F4942] dark:text-stone-300 hover:border-[#0B5335]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      ['ALL', `All (${usersList.length})`],
-                      [
-                        'SEEDED',
-                        `Seeded Accounts (${
-                          usersList.filter(
-                            (x) =>
-                              x.email.endsWith('@sim.local') || x.email.endsWith('@paeegf.org')
-                          ).length
-                        })`,
-                      ],
-                      [
-                        'REGISTERED',
-                        `Registered Applicants (${
-                          usersList.filter(
-                            (x) =>
-                              !x.email.endsWith('@sim.local') && !x.email.endsWith('@paeegf.org')
-                          ).length
-                        })`,
-                      ],
-                    ] as const
-                  ).map(([scopeKey, label]) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={userSearchQuery}
+                    onChange={(e) => setUserSearchQuery(e.target.value)}
+                    placeholder="Search by full name, email, phone, country, venture/school, or referral code..."
+                    className="glass-input flex-1 min-w-[220px] px-3 py-2 rounded-xl"
+                  />
+                  {userSearchQuery && (
                     <button
-                      key={scopeKey}
                       type="button"
-                      onClick={() => setUserScopeFilter(scopeKey)}
-                      className={`px-3 py-1.5 rounded-xl font-mono font-semibold border transition-colors cursor-pointer ${
-                        userScopeFilter === scopeKey
-                          ? 'bg-[#0B5335] text-white border-[#073B25] dark:bg-emerald-400 dark:text-[#04130D] dark:border-emerald-300'
-                          : 'bento-glass-subtle border-emerald-950/15 dark:border-emerald-400/20 text-[#2F4942] dark:text-stone-300 hover:border-[#0B5335]'
-                      }`}
+                      onClick={() => setUserSearchQuery('')}
+                      className="btn-secondary !min-h-8 !py-1.5 !px-3 text-xs"
                     >
-                      {label}
+                      Clear Search
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
 
@@ -5114,11 +5660,11 @@ export function AdminDashboard({
                 <table className="w-full text-left text-xs">
                   <thead className="bg-black/5 dark:bg-white/5 border-b border-emerald-950/15 dark:border-emerald-400/20 text-[#2F4942] dark:text-stone-300">
                     <tr>
-                      <th className="px-4 py-3">Account</th>
-                      <th className="px-4 py-3">Role Assignment</th>
-                      <th className="px-4 py-3">Assigned Sectors</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+                      <th className="px-4 py-3">User &amp; Contact Info</th>
+                      <th className="px-4 py-3">Location, Venture &amp; Payout Bank</th>
+                      <th className="px-4 py-3">Application, Spot &amp; Referrals</th>
+                      <th className="px-4 py-3">Role &amp; Assigned Sectors</th>
+                      <th className="px-4 py-3 text-right">CRM Prompts &amp; Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-emerald-950/10 dark:divide-emerald-400/15">
@@ -5126,20 +5672,44 @@ export function AdminDashboard({
                       .filter((u) => {
                         const isSeeded =
                           u.email.endsWith('@sim.local') || u.email.endsWith('@paeegf.org');
-                        if (userScopeFilter === 'SEEDED') return isSeeded;
-                        if (userScopeFilter === 'REGISTERED') return !isSeeded;
-                        return true;
+                        if (userScopeFilter === 'SEEDED' && !isSeeded) return false;
+                        if (userScopeFilter === 'REGISTERED' && isSeeded) return false;
+                        const q = userSearchQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        const hay = [
+                          u.fullName,
+                          u.email,
+                          u.phone,
+                          u.whatsappNumber,
+                          u.country,
+                          u.state,
+                          u.city,
+                          u.entityName,
+                          u.referralCode,
+                          u.role,
+                          u.latestStatus,
+                        ]
+                          .filter(Boolean)
+                          .join(' ')
+                          .toLowerCase();
+                        return hay.includes(q);
                       })
                       .map((u) => {
                       const isAuditOpen = expandedUserAuditId === u.id;
                       const isSeeded =
                         u.email.endsWith('@sim.local') || u.email.endsWith('@paeegf.org');
+                      const locationLabel = [u.city, u.state, u.country].filter(Boolean).join(', ');
                       return (
                         <Fragment key={u.id}>
-                          <tr className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-                            <td className="px-4 py-3">
-                              <div className="font-mono font-semibold text-[#0D1B17] dark:text-white flex flex-wrap items-center gap-1.5">
-                                <span>#{u.id} · {u.email}</span>
+                          <tr className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors align-top">
+                            <td className="px-4 py-3 space-y-1">
+                              <div className="font-semibold text-[#0D1B17] dark:text-white flex flex-wrap items-center gap-1.5">
+                                <span>{u.fullName || u.email.split('@')[0]}</span>
+                                {u.pronoun && (
+                                  <span className="px-1.5 py-0.5 rounded-md text-[10px] bg-black/5 dark:bg-white/10 text-[#2F4942] dark:text-stone-300">
+                                    {u.pronoun}
+                                  </span>
+                                )}
                                 <span
                                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
                                     isSeeded
@@ -5150,11 +5720,62 @@ export function AdminDashboard({
                                   {isSeeded ? 'SEEDED' : 'REGISTERED'}
                                 </span>
                               </div>
-                              <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
-                                {u.phone || 'No phone'}
+                              <div className="font-mono text-[11px] text-[#0B5335] dark:text-emerald-300">
+                                #{u.id} · {u.email}
                               </div>
+                              <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                                Phone: {u.phone || 'None'}
+                                {u.whatsappNumber ? ` · WhatsApp: ${u.whatsappNumber}` : ''}
+                              </div>
+                              {u.createdAt && (
+                                <div className="text-[10px] text-[#2F4942] dark:text-stone-400">
+                                  Joined {new Date(u.createdAt).toLocaleDateString()}
+                                </div>
+                              )}
                             </td>
-                            <td className="px-4 py-3">
+
+                            <td className="px-4 py-3 space-y-1">
+                              <div className="font-medium text-[#0D1B17] dark:text-white">
+                                {locationLabel || 'Location pending'}
+                              </div>
+                              <div className="text-[11px] text-[#2F4942] dark:text-stone-300">
+                                {u.entityName || 'No business / school entered yet'}
+                              </div>
+                              {u.bankName ? (
+                                <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                                  Bank: {u.bankName} · {u.bankAccountNumber || 'N/A'}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-[#2F4942] dark:text-stone-400">
+                                  Payout bank not set yet
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3 space-y-1">
+                              <div className="font-mono font-semibold text-[#0D1B17] dark:text-white">
+                                {u.latestAppId
+                                  ? `APP-${u.latestAppId} · ${u.latestTrack || 'BUSINESS'}${
+                                      u.latestContestantNumber ? ` · #${u.latestContestantNumber}` : ''
+                                    }`
+                                  : 'No application started'}
+                              </div>
+                              {u.latestStatus && (
+                                <div className="text-[11px] font-mono text-[#92400E] dark:text-amber-300">
+                                  {u.latestStatus} · Pay: {u.latestPaymentStatus || 'UNPAID'}
+                                </div>
+                              )}
+                              <div className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400">
+                                Code: {u.referralCode || `PAEEGF-${u.id}79`} · Refs: {u.referralsCount ?? 0}/50
+                              </div>
+                              {(u.unreadSupportCount || 0) > 0 && (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[10px]">
+                                  {u.unreadSupportCount} Unread Chat
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3 space-y-1.5 min-w-[175px]">
                               <select
                                 value={roleDrafts[u.id] || u.role}
                                 onChange={(e) =>
@@ -5163,7 +5784,7 @@ export function AdminDashboard({
                                     [u.id]: e.target.value as UserRole,
                                   }))
                                 }
-                                className="glass-input px-2 py-1 font-mono rounded-xl"
+                                className="glass-input w-full px-2 py-1 font-mono rounded-xl"
                               >
                                 {[
                                   'APPLICANT',
@@ -5178,89 +5799,116 @@ export function AdminDashboard({
                                   </option>
                                 ))}
                               </select>
-                            </td>
-                            <td className="px-4 py-3">
                               <input
                                 value={sectorDrafts[u.id] ?? ''}
                                 onChange={(e) =>
                                   setSectorDrafts((p) => ({ ...p, [u.id]: e.target.value }))
                                 }
-                                placeholder="e.g. Agribusiness, Clean Energy"
-                                className="glass-input w-full px-2.5 py-1 rounded-xl"
+                                placeholder="Sectors (e.g. Agribusiness)"
+                                className="glass-input w-full px-2 py-1 rounded-xl"
                               />
-                            </td>
-                            <td className="px-4 py-3 font-mono">
-                              <div
-                                className={
-                                  u.active === false
-                                    ? 'text-red-800 dark:text-red-300 font-semibold'
-                                    : 'text-[#0B5335] dark:text-emerald-300'
-                                }
-                              >
-                                {u.active === false ? 'DEACTIVATED' : 'ACTIVE'}
+                              <div className="flex items-center justify-between text-[10px] font-mono">
+                                <span
+                                  className={
+                                    u.active === false
+                                      ? 'text-red-800 dark:text-red-300 font-semibold'
+                                      : 'text-[#0B5335] dark:text-emerald-300 font-semibold'
+                                  }
+                                >
+                                  {u.active === false ? 'DEACTIVATED' : 'ACTIVE'}
+                                </span>
+                                <span className="text-[#2F4942] dark:text-stone-400">
+                                  {Array.isArray(u.allowedRoutes) && u.allowedRoutes.length > 0
+                                    ? `${u.allowedRoutes.length} routes`
+                                    : 'All routes'}
+                                </span>
                               </div>
-                              <div className="text-[10px] text-[#2F4942] dark:text-stone-400">
-                                {Array.isArray(u.allowedRoutes) && u.allowedRoutes.length > 0
-                                  ? `${u.allowedRoutes.length} scoped routes`
-                                  : 'All routes open'}
-                              </div>
                             </td>
-                            <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const rev = reviewersList.find((r) => r.userId === u.id);
-                                  setEditingUserProfile(u);
-                                  setUserProfileDraft({
-                                    email: u.email,
-                                    phone: u.phone || '',
-                                    role: u.role,
-                                    sectorTrack: rev?.sectorTrack || sectorDrafts[u.id] || '',
-                                    active: u.active !== false,
-                                    emailVerified: Boolean(u.emailVerified),
-                                    phoneVerified: Boolean(u.phoneVerified),
-                                    allowedRoutes: Array.isArray(u.allowedRoutes)
-                                      ? u.allowedRoutes
-                                      : [],
-                                  });
-                                }}
-                                className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs"
-                              >
-                                Edit Profile &amp; Routes
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await apiFetch(`/api/admin/users/${u.id}/role`, {
-                                    method: 'PATCH',
-                                    body: JSON.stringify({
-                                      role: roleDrafts[u.id] || u.role,
-                                      sectorTrack: sectorDrafts[u.id] || undefined,
-                                    }),
-                                  });
-                                  setFeedback(`Saved role & sector tracks for ${u.email}.`);
-                                  await loadAll();
-                                }}
-                                className="btn-primary !min-h-8 !py-1 !px-2.5 text-xs"
-                              >
-                                Save Role
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleUserActive(u)}
-                                className={`!min-h-8 !py-1 !px-2.5 text-xs ${
-                                  u.active === false ? 'btn-secondary' : 'btn-danger'
-                                }`}
-                              >
-                                {u.active === false ? 'Activate' : 'Deactivate'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => loadUserAudit(u.id)}
-                                className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs"
-                              >
-                                {isAuditOpen ? 'Hide Audit' : 'Audit Log'}
-                              </button>
+
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex flex-wrap justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openCrmModalForUser(u)}
+                                  className="btn-amber !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  <Mail className="w-3.5 h-3.5" />
+                                  Info &amp; Prompts
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyAdminText(
+                                      formatFullUserDossierText(u),
+                                      `full info for ${u.fullName || u.email}`
+                                    )
+                                  }
+                                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                  Copy Info
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const rev = reviewersList.find((r) => r.userId === u.id);
+                                    setEditingUserProfile(u);
+                                    setUserProfileDraft({
+                                      email: u.email,
+                                      phone: u.phone || '',
+                                      role: u.role,
+                                      sectorTrack: rev?.sectorTrack || sectorDrafts[u.id] || '',
+                                      active: u.active !== false,
+                                      emailVerified: Boolean(u.emailVerified),
+                                      phoneVerified: Boolean(u.phoneVerified),
+                                      allowedRoutes: Array.isArray(u.allowedRoutes)
+                                        ? u.allowedRoutes
+                                        : [],
+                                    });
+                                  }}
+                                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  Edit Profile &amp; Routes
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setError(null);
+                                    try {
+                                      await apiFetch(`/api/admin/users/${u.id}/role`, {
+                                        method: 'PATCH',
+                                        body: JSON.stringify({
+                                          role: roleDrafts[u.id] || u.role,
+                                          sectorTrack: sectorDrafts[u.id] || undefined,
+                                        }),
+                                      });
+                                      setFeedback(`Saved role & sector tracks for ${u.email}.`);
+                                      await loadAll();
+                                    } catch (err: any) {
+                                      setError(err?.message || 'Unable to update user role.');
+                                    }
+                                  }}
+                                  className="btn-primary !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  Save Role
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleUserActive(u)}
+                                  className={`!min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap ${
+                                    u.active === false ? 'btn-secondary' : 'btn-danger'
+                                  }`}
+                                >
+                                  {u.active === false ? 'Activate' : 'Deactivate'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => loadUserAudit(u.id)}
+                                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  {isAuditOpen ? 'Hide Audit' : 'Audit Log'}
+                                </button>
+                              </div>
                             </td>
                           </tr>
                           {isAuditOpen && (
@@ -5469,29 +6117,65 @@ export function AdminDashboard({
                             </div>
                           );
                         }
+                        const threadUser =
+                          activeTh.userId != null
+                            ? usersList.find((x) => x.id === activeTh.userId) || null
+                            : null;
+                        const threadPrompts = threadUser
+                          ? buildAdminUserPrompts(threadUser, settingsMap)
+                          : buildAdminUserPrompts(
+                              {
+                                id: 0,
+                                email: activeTh.senderLabel.includes('@')
+                                  ? activeTh.senderLabel
+                                  : 'applicant@paeegf.org',
+                                phone: null,
+                                fullName: activeTh.senderLabel,
+                                role: 'APPLICANT',
+                                emailVerified: true,
+                                phoneVerified: false,
+                              },
+                              settingsMap
+                            );
                         return (
                           <>
-                            <div className="flex items-center justify-between gap-2 border-b border-emerald-950/15 dark:border-emerald-400/20 pb-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-950/15 dark:border-emerald-400/20 pb-2">
                               <div>
                                 <div className="font-semibold text-[#0D1B17] dark:text-white">
-                                  {activeTh.senderLabel}
+                                  {threadUser?.fullName
+                                    ? `${threadUser.fullName} (${threadUser.email})`
+                                    : activeTh.senderLabel}
                                 </div>
                                 <div className="font-mono text-[11px] text-[#2F4942] dark:text-stone-400">
-                                  {activeTh.threadKey}
+                                  {activeTh.threadKey} · {threadUser?.phone || 'No phone'} ·{' '}
+                                  {threadUser?.latestContestantNumber
+                                    ? `Spot #${threadUser.latestContestantNumber}`
+                                    : threadUser?.latestStatus || 'Visitor'}
                                 </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAdminCollapseThread(
-                                    activeTh.threadKey,
-                                    !activeTh.collapsed
-                                  )
-                                }
-                                className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs font-mono"
-                              >
-                                {activeTh.collapsed ? 'Expand User Chat' : 'Collapse to Cloud'}
-                              </button>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {threadUser && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCrmModalForUser(threadUser)}
+                                    className="btn-amber !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                  >
+                                    <Mail className="w-3.5 h-3.5" /> User Info &amp; Gmail Prompts
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAdminCollapseThread(
+                                      activeTh.threadKey,
+                                      !activeTh.collapsed
+                                    )
+                                  }
+                                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs font-mono whitespace-nowrap"
+                                >
+                                  {activeTh.collapsed ? 'Expand User Chat' : 'Collapse to Cloud'}
+                                </button>
+                              </div>
                             </div>
 
                             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -5526,12 +6210,39 @@ export function AdminDashboard({
                             </div>
 
                             <form onSubmit={handleAdminChatReply} className="space-y-2 pt-2 border-t border-emerald-950/15 dark:border-emerald-400/20">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  value={supportPromptKey}
+                                  onChange={(e) => {
+                                    const k = e.target.value;
+                                    setSupportPromptKey(k);
+                                    const chosen = threadPrompts.find((p) => p.key === k);
+                                    if (chosen) setAdminReplyText(chosen.body);
+                                  }}
+                                  className="glass-input flex-1 min-w-[200px] px-2.5 py-1.5 rounded-xl"
+                                >
+                                  <option value="">-- Load pre-drafted prompt into reply --</option>
+                                  {threadPrompts.map((p) => (
+                                    <option key={p.key} value={p.key}>
+                                      {p.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!adminReplyText.trim()}
+                                  onClick={() => copyAdminText(adminReplyText, 'support reply draft')}
+                                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs whitespace-nowrap"
+                                >
+                                  <Copy className="w-3.5 h-3.5" /> Copy Reply
+                                </button>
+                              </div>
                               <textarea
                                 required
-                                rows={2}
+                                rows={3}
                                 value={adminReplyText}
                                 onChange={(e) => setAdminReplyText(e.target.value)}
-                                placeholder="Write official Administration response..."
+                                placeholder="Write or customize your official support response..."
                                 className="glass-input w-full px-3 py-2 rounded-xl"
                               />
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5574,23 +6285,61 @@ export function AdminDashboard({
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await apiFetch('/api/admin/outbox/compose', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        recipientEmail: composeTo,
-                        category: composeCat,
-                        subject: composeSubj,
-                        bodyText: composeBody,
-                      }),
-                    });
-                    setFeedback(`Dispatched outbox notice to ${composeTo}.`);
-                    setComposeTo('');
-                    setComposeSubj('');
-                    setComposeBody('');
-                    await loadAll();
+                    setError(null);
+                    try {
+                      await apiFetch('/api/admin/outbox/compose', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          recipientEmail: composeTo,
+                          category: composeCat,
+                          subject: composeSubj,
+                          bodyText: composeBody,
+                        }),
+                      });
+                      setFeedback(`Dispatched outbox notice to ${composeTo}.`);
+                      setComposeTo('');
+                      setComposeTemplateKey('');
+                      setComposeSubj('');
+                      setComposeBody('');
+                      await loadAll();
+                    } catch (err: any) {
+                      setError(err.message || 'Unable to send outbox message.');
+                    }
                   }}
                   className="space-y-3"
                 >
+                  <div>
+                    <label className="block font-medium mb-1">Load Pre-Drafted Email Template</label>
+                    <select
+                      value={composeTemplateKey}
+                      onChange={(e) => {
+                        const k = e.target.value;
+                        setComposeTemplateKey(k);
+                        if (!k) return;
+                        const activeMap = {
+                          ...CLIENT_DEFAULT_EMAIL_TEMPLATES,
+                          ...((settingsMap.email_templates || {}) as Record<string, EmailTemplateItem>),
+                        };
+                        const chosen = activeMap[k];
+                        if (chosen) {
+                          setComposeSubj(chosen.subject);
+                          setComposeBody(chosen.body);
+                          if (k.includes('payment')) setComposeCat('FINANCE');
+                          else if (k.includes('screening')) setComposeCat('SCREENING');
+                          else if (k.includes('award') || k.includes('referral')) setComposeCat('WINNER');
+                          else setComposeCat('ADMIN_NOTICE');
+                        }
+                      }}
+                      className="glass-input w-full px-3 py-1.5 rounded-xl"
+                    >
+                      <option value="">-- Choose a pre-drafted message --</option>
+                      {Object.keys(CLIENT_DEFAULT_EMAIL_TEMPLATES).map((k) => (
+                        <option key={k} value={k}>
+                          {EMAIL_TEMPLATE_LABELS[k] || k}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <input
                     required
                     type="email"
@@ -5670,16 +6419,21 @@ export function AdminDashboard({
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiFetch(`/api/admin/outbox/${msg.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({
-                                    subject: editOutboxSubj,
-                                    bodyText: editOutboxBody,
-                                  }),
-                                });
-                                setEditOutboxId(null);
-                                setFeedback(`Outbox #${msg.id} updated.`);
-                                await loadAll();
+                                setError(null);
+                                try {
+                                  await apiFetch(`/api/admin/outbox/${msg.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({
+                                      subject: editOutboxSubj,
+                                      bodyText: editOutboxBody,
+                                    }),
+                                  });
+                                  setEditOutboxId(null);
+                                  setFeedback(`Outbox #${msg.id} updated.`);
+                                  await loadAll();
+                                } catch (err: any) {
+                                  setError(err?.message || 'Unable to update outbox message.');
+                                }
                               }}
                               className="btn-primary !min-h-8 !py-1.5 !px-3 text-xs"
                             >
@@ -5737,11 +6491,16 @@ export function AdminDashboard({
                           <button
                             type="button"
                             onClick={async () => {
-                              await apiFetch(`/api/admin/outbox/${msg.id}/resend`, {
-                                method: 'POST',
-                              });
-                              setFeedback(`Resent Outbox #${msg.id} (wrote duplicate audit-logged dispatch row).`);
-                              await loadAll();
+                              setError(null);
+                              try {
+                                await apiFetch(`/api/admin/outbox/${msg.id}/resend`, {
+                                  method: 'POST',
+                                });
+                                setFeedback(`Resent Outbox #${msg.id} (wrote duplicate audit-logged dispatch row).`);
+                                await loadAll();
+                              } catch (err: any) {
+                                setError(err?.message || 'Unable to resend outbox message.');
+                              }
                             }}
                             className="btn-amber !min-h-8 !py-1.5 !px-3 text-xs"
                           >
@@ -6202,10 +6961,10 @@ export function AdminDashboard({
             {previewWinner.approvedAt && previewWinner.consentPublic ? (
               <div>
                 <div className="aspect-[4/3] bg-black/5 dark:bg-white/5 border-b border-emerald-950/15 dark:border-emerald-400/20">
-                  <img
+                  <ResilientImage
                     src={previewWinner.photoUrl}
                     alt={previewWinner.publicName}
-                    referrerPolicy="no-referrer"
+                    fallbackLabel={previewWinner.publicName}
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -6256,7 +7015,7 @@ export function AdminDashboard({
                   Award Slot Confirmed — Pending Media Approval
                 </div>
                 <p className="text-[#2F4942] dark:text-stone-300">
-                  Identity and portrait are masked on the public Winners Gallery until both explicit consentPublic and Content Moderator sign-off are complete.
+                  Identity and portrait are masked on the public Winners Gallery until both explicit public winner consent and Content Moderator sign-off are complete.
                 </p>
               </div>
             )}
@@ -6495,6 +7254,280 @@ export function AdminDashboard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {crmUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bento-glass border border-[#0B5335]/30 dark:border-emerald-400/30 rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="p-5 border-b border-emerald-950/15 dark:border-emerald-400/20 flex flex-wrap items-center justify-between gap-3 sticky top-0 bento-glass z-10">
+              <div>
+                <h3 className="font-serif text-lg sm:text-xl font-semibold text-[#0D1B17] dark:text-white">
+                  User Info Dossier &amp; Pre-Drafted Gmail / Support Prompts
+                </h3>
+                <p className="text-xs font-mono text-[#0B5335] dark:text-emerald-300">
+                  #{crmUser.id} · {crmUser.fullName || crmUser.email.split('@')[0]} · {crmUser.email}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyAdminText(
+                      formatFullUserDossierText(crmUser),
+                      `full dossier for ${crmUser.fullName || crmUser.email}`
+                    )
+                  }
+                  className="btn-secondary !min-h-8 !py-1 !px-3 text-xs whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Full Info
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyAdminText(crmUser.email, 'email address')}
+                  className="btn-secondary !min-h-8 !py-1 !px-3 text-xs whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCrmUser(null)}
+                  className="btn-secondary !min-h-8 !py-1 !px-2.5 text-xs"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-6 text-xs">
+              {/* Stored Profile, Location, Application & Bank Summary */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="bento-glass-subtle rounded-2xl p-4 space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#92400E] dark:text-amber-300 font-semibold">
+                    Identity &amp; Contact
+                  </div>
+                  <div className="font-semibold text-sm text-[#0D1B17] dark:text-white">
+                    {crmUser.fullName || 'Not provided'}
+                    {crmUser.pronoun ? ` (${crmUser.pronoun})` : ''}
+                  </div>
+                  <div className="font-mono text-[#0B5335] dark:text-emerald-300 break-all">
+                    {crmUser.email}
+                  </div>
+                  <div>Phone: <span className="font-mono">{crmUser.phone || 'None'}</span></div>
+                  <div>WhatsApp: <span className="font-mono">{crmUser.whatsappNumber || 'None'}</span></div>
+                  <div>Preferred: {crmUser.preferredContact || 'Email / Support'}</div>
+                  <div>
+                    Location:{' '}
+                    {[crmUser.city, crmUser.state, crmUser.country].filter(Boolean).join(', ') ||
+                      'Not specified'}
+                  </div>
+                </div>
+
+                <div className="bento-glass-subtle rounded-2xl p-4 space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#92400E] dark:text-amber-300 font-semibold">
+                    Application &amp; Monthly Spot
+                  </div>
+                  <div className="font-semibold text-sm text-[#0D1B17] dark:text-white">
+                    {crmUser.latestAppId
+                      ? `APP-${crmUser.latestAppId} (${crmUser.latestTrack || 'BUSINESS'})`
+                      : 'No application started'}
+                  </div>
+                  <div>
+                    Monthly Spot:{' '}
+                    <span className="font-mono font-semibold text-[#0B5335] dark:text-emerald-300">
+                      {crmUser.latestContestantNumber
+                        ? `#${crmUser.latestContestantNumber}`
+                        : 'Pending'}
+                    </span>{' '}
+                    · Tier: {crmUser.latestEntryTier || 'INDIVIDUAL'}
+                  </div>
+                  <div>Status: <span className="font-mono">{crmUser.latestStatus || 'DRAFT'}</span></div>
+                  <div>Payment: <span className="font-mono">{crmUser.latestPaymentStatus || 'UNPAID'}</span></div>
+                  <div>Project: {crmUser.latestProjectTitle || 'Not filled yet'}</div>
+                  <div>
+                    Referrals:{' '}
+                    <span className="font-mono font-semibold">
+                      {crmUser.referralsCount ?? 0}/50
+                    </span>{' '}
+                    ({crmUser.referralsRemaining ?? 50} left) · Code:{' '}
+                    <span className="font-mono">{crmUser.referralCode || `PAEEGF-${crmUser.id}79`}</span>
+                  </div>
+                </div>
+
+                <div className="bento-glass-subtle rounded-2xl p-4 space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#92400E] dark:text-amber-300 font-semibold">
+                    Venture / School &amp; Payout Bank
+                  </div>
+                  <div className="font-semibold text-sm text-[#0D1B17] dark:text-white">
+                    {crmUser.entityName || 'Not entered yet'}
+                  </div>
+                  <div>Bank: {crmUser.bankName || 'Not entered'}</div>
+                  <div>Account No: <span className="font-mono">{crmUser.bankAccountNumber || 'N/A'}</span></div>
+                  <div>Account Name: {crmUser.bankAccountName || 'N/A'}</div>
+                  <div>
+                    Expected Grant:{' '}
+                    <span className="font-mono">
+                      {crmUser.latestExpectedGrantAmount
+                        ? `₦${crmUser.latestExpectedGrantAmount.toLocaleString()}`
+                        : 'Standard scaled grant'}
+                    </span>
+                  </div>
+                  <div>
+                    Joined:{' '}
+                    {crmUser.createdAt
+                      ? new Date(crmUser.createdAt).toLocaleString()
+                      : 'Seeded record'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Pre-Drafted Prompts Selector + Copy / Gmail / Support Actions */}
+              <div className="bento-glass-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-serif text-base font-semibold text-[#0D1B17] dark:text-white">
+                      Pre-Drafted Prompts for Gmail &amp; Support
+                    </div>
+                    <p className="text-[11px] text-[#2F4942] dark:text-stone-300">
+                      Choose a situation below to auto-fill this applicant&apos;s details, then copy/paste into Gmail, open Gmail directly, or post straight to their Support Chat or Portal Messages.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {buildAdminUserPrompts(crmUser, settingsMap).map((p) => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => {
+                        setCrmPromptKey(p.key);
+                        setCrmSubject(p.subject);
+                        setCrmBody(p.body);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl font-medium border transition-colors cursor-pointer ${
+                        crmPromptKey === p.key
+                          ? 'bg-[#0B5335] text-white border-[#073B25] dark:bg-emerald-400 dark:text-[#04130D] dark:border-emerald-300'
+                          : 'bg-white/60 dark:bg-white/5 border-emerald-950/15 dark:border-emerald-400/20 text-[#2F4942] dark:text-stone-200 hover:border-[#0B5335]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-medium mb-1">Email / Notice Subject</label>
+                    <input
+                      value={crmSubject}
+                      onChange={(e) => setCrmSubject(e.target.value)}
+                      className="glass-input w-full px-3 py-2 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium mb-1">Pre-Drafted Message (Editable)</label>
+                    <textarea
+                      rows={7}
+                      value={crmBody}
+                      onChange={(e) => setCrmBody(e.target.value)}
+                      className="glass-input w-full px-3 py-2 rounded-xl leading-relaxed"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => copyAdminText(crmBody, 'pre-drafted message body')}
+                    className="btn-secondary !min-h-9 !py-2 !px-3.5 text-xs whitespace-nowrap"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyAdminText(
+                        `To: ${crmUser.email}\nSubject: ${crmSubject}\n\n${crmBody}`,
+                        'subject + message'
+                      )
+                    }
+                    className="btn-secondary !min-h-9 !py-2 !px-3.5 text-xs whitespace-nowrap"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy Subject &amp; Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openGmailComposeWindow(crmUser.email, crmSubject, crmBody)}
+                    className="btn-amber !min-h-9 !py-2 !px-4 text-xs whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Open in Gmail
+                  </button>
+                  <button
+                    type="button"
+                    disabled={crmActionBusy || !crmBody.trim()}
+                    onClick={async () => {
+                      setCrmActionBusy(true);
+                      setError(null);
+                      try {
+                        await apiFetch('/api/admin/chat/reply', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            threadKey: `user:${crmUser.id}`,
+                            messageText: crmBody.trim(),
+                            collapseAfter: false,
+                          }),
+                        });
+                        setFeedback(
+                          `Posted pre-drafted message directly to Support Chat for ${crmUser.email}.`
+                        );
+                        await loadAll();
+                      } catch (err: any) {
+                        setError(err?.message || 'Unable to post message to support chat.');
+                      } finally {
+                        setCrmActionBusy(false);
+                      }
+                    }}
+                    className="btn-primary !min-h-9 !py-2 !px-4 text-xs whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" /> Send to User Support Chat
+                  </button>
+                  <button
+                    type="button"
+                    disabled={crmActionBusy || !crmSubject.trim() || !crmBody.trim()}
+                    onClick={async () => {
+                      setCrmActionBusy(true);
+                      setError(null);
+                      try {
+                        const chosenPrompt = buildAdminUserPrompts(crmUser, settingsMap).find(
+                          (p) => p.key === crmPromptKey
+                        );
+                        await apiFetch('/api/admin/outbox/compose', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            recipientEmail: crmUser.email,
+                            category: chosenPrompt?.category || 'ADMIN_NOTICE',
+                            subject: crmSubject.trim(),
+                            bodyText: crmBody.trim(),
+                          }),
+                        });
+                        setFeedback(
+                          `Sent official portal message & email record to ${crmUser.email}.`
+                        );
+                        await loadAll();
+                      } catch (err: any) {
+                        setError(err?.message || 'Unable to send portal message.');
+                      } finally {
+                        setCrmActionBusy(false);
+                      }
+                    }}
+                    className="btn-secondary !min-h-9 !py-2 !px-4 text-xs whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Send to Portal Messages
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

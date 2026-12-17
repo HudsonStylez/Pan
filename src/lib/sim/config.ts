@@ -120,10 +120,10 @@ export function computeMonthlyCohortSchedule(
       const nextOpen = new Date(year, month + 1, 3, 8, 0, 0);
       return {
         phase: 'POOL_FULL_WAIT' as const,
-        phaseLabel: '200/200 Contestant Slots Filled',
+        phaseLabel: '200/200 Monthly Spots Filled',
         phaseDetail:
-          'All 200 numbered contestant slots (1–200) for this month have been claimed. Winner outreach runs 22nd–24th, and public announcement + 1-week entrepreneurship tour begins on the 25th.',
-        nextMilestoneLabel: 'New Monthly Cycle Opens (3rd)',
+          'All 200 numbered applicant spots (1–200) for this month have been claimed. Winner outreach runs 22nd–24th, and public announcement + 1-week entrepreneurship tour begins on the 25th.',
+        nextMilestoneLabel: 'Next Monthly Cycle Opens (3rd)',
         nextMilestoneIso: nextOpen.toISOString(),
         claimedSlots,
         maxContestants,
@@ -138,7 +138,7 @@ export function computeMonthlyCohortSchedule(
       phase: 'REGISTRATION_OPEN' as const,
       phaseLabel: 'Monthly Registration Open (3rd – 21st)',
       phaseDetail:
-        `Submit your verified entry and confirm your one-time entry slot before the 21st or before all ${maxContestants} random contestant digits (1–200) are claimed. 50 winners receive ₦5M+ grants, full fee refund, and a 1-week international tour.`,
+        `Submit your entry and confirm your one-time spot before the 21st or before all ${maxContestants} applicant numbers (1–200) are claimed. 50 winners receive ₦5M+ grants, full fee refund, and a 1-week international tour.`,
       nextMilestoneLabel: 'Registration Closes (21st)',
       nextMilestoneIso: closeDate.toISOString(),
       claimedSlots,
@@ -157,7 +157,7 @@ export function computeMonthlyCohortSchedule(
       phase: 'OUTREACH_WINDOW' as const,
       phaseLabel: 'Winner Outreach Active (22nd – 24th)',
       phaseDetail:
-        'Registration is closed. Selected finalists and 50 monthly winners are being contacted directly via verified Gmail, voice call, and WhatsApp ahead of public publication on the 25th.',
+        'Registration is closed. Selected finalists and 50 monthly winners are being contacted directly via verified email, voice call, and WhatsApp ahead of public announcement on the 25th.',
       nextMilestoneLabel: 'Public Winner Announcement & Tour (25th)',
       nextMilestoneIso: announceDate.toISOString(),
       claimedSlots,
@@ -176,7 +176,7 @@ export function computeMonthlyCohortSchedule(
       phase: 'ANNOUNCEMENT_TOUR' as const,
       phaseLabel: 'Winners Announced · Disbursement & Tour (25th – 31st)',
       phaseDetail:
-        '50 monthly winners have been announced, registration fees are refunded alongside grant settlements, and our 1-week global entrepreneurship conference tour is underway.',
+        '50 monthly winners have been announced, registration fees are refunded alongside grant payouts, and our 1-week global entrepreneurship conference tour is underway.',
       nextMilestoneLabel: 'Next Monthly Cycle Opens (3rd)',
       nextMilestoneIso: nextOpen.toISOString(),
       claimedSlots,
@@ -194,7 +194,7 @@ export function computeMonthlyCohortSchedule(
     phase: 'TRANSITION' as const,
     phaseLabel: 'New Cycle Opens on the 3rd',
     phaseDetail:
-      'Monthly pool preparation is underway. Registration opens on the 3rd at 08:00 with a fresh pool of 200 contestant numbers (1–200).',
+      'Monthly cycle preparation is underway. Registration opens on the 3rd at 08:00 with 200 fresh applicant numbers (1–200).',
     nextMilestoneLabel: 'Registration Opens (3rd)',
     nextMilestoneIso: openDate.toISOString(),
     claimedSlots,
@@ -270,22 +270,22 @@ export const defaultFoundingSpeech = {
   paragraphs: [
     'When we drafted the Charter of the Pan-African Grant Foundation alongside fellow continental philanthropists, educators, and technology partners, we confronted a hard truth: talent across Africa and our global diaspora is everywhere, yet capital and recognition remain locked behind closed rooms.',
     'Too many elderly mothers, widows raising bright children alone, unsupported families carrying invisible burdens, and quiet community geniuses never receive a seat at an investor table. Too many accredited neighborhood schools teach physics without a single oscilloscope or solar bench.',
-    'That is why every monthly cycle runs transparently on a 200-contestant random slot pool (numbers 1–200), selects 50 monthly winners announced on the 25th, refunds winning entrants’ registration fees in full alongside ₦5,000,000+ grant settlements and a 1-week entrepreneurship tour, and empowers communities through our 50-Referral Federal Spot pathway.',
-    'Whether you are awarded in this month’s cohort or reroll with strengthened documentation for the next release, stay encouraged, celebrate every fellow builder who crosses the stage on the 25th, and keep advancing with clarity and integrity. Your turn is never erased — it is being built.',
+    'That is why every monthly cycle runs openly with 200 numbered applicant spots (numbers 1–200), selects 50 monthly winners announced on the 25th, refunds winning entrants’ registration fees in full alongside ₦5,000,000+ grant payouts and a 1-week entrepreneurship tour, and empowers communities through our 50-Referral Priority Spot pathway.',
+    'Whether you are awarded this month or re-enter next month with strengthened details, stay encouraged, celebrate every fellow builder who crosses the stage on the 25th, and keep advancing with clarity and integrity. Your turn is never erased — it is being built.',
   ],
-  closingSignature: 'Hendrick Lawson — Founding Address, Pan-African Grant Foundation (RC-8942019)',
+  closingSignature: 'Hendrick Lawson — Founding Address, Pan-African Grant Foundation',
 };
 
 export const defaultCarouselSlides = [
   {
     id: 'slide-gala-1',
     title: 'Continental Gala: Builders Stepping Into Their Rightful Future',
-    subtitle: 'Cohort laureates raising continental distinction plaques alongside family members and sector mentors.',
+    subtitle: 'Cohort laureates raising continental distinction plaques alongside Federal Grant & Human Affairs observers.',
     awardeeName: '2026 Business & School Cohort Laureates',
     countryBranch: 'Nigeria · Kenya · Ghana · Diaspora',
     awardDate: '14 November 2026',
-    awardBadge: '22+ Verified Grantees',
-    imageUrl: '/src/assets/images/celebration_gala_hero_1797129967618.jpg',
+    awardBadge: 'Verified Grantees',
+    imageUrl: '/src/assets/images/award_ceremony_entrepreneurs_1797464484022.jpg',
     ctaLabel: 'Explore Winner Stories',
   },
   {
@@ -307,18 +307,18 @@ export const defaultCarouselSlides = [
     countryBranch: 'Nairobi Arm · Kenya',
     awardDate: '29 October 2026',
     awardBadge: 'School Track Laureate',
-    imageUrl: '/src/assets/images/scholars_celebration_1797129968256.jpg',
+    imageUrl: '/src/assets/images/stem_scholars_laboratory_1797464483431.jpg',
     ctaLabel: 'View School Impact',
   },
   {
     id: 'slide-matriarch-4',
-    title: 'Honoring Matriarchs, Widows & Community Pillars',
-    subtitle: 'Priority inclusion grants empowering elderly women cooperatives to mechanize local grain and shea processing.',
+    title: 'Human Affairs Outreach: Matriarchs, Widows & Cooperatives',
+    subtitle: 'In collaboration with Human Affairs social welfare desks, empowering mothers and rural guilds to scale local cold-chain & grain trade.',
     awardeeName: 'Mama Hawa Ibrahim — Northern Shea Guild',
     countryBranch: 'Accra Arm · Ghana',
     awardDate: '19 October 2026',
-    awardBadge: 'Matriarch Priority Award',
-    imageUrl: '/src/assets/images/matriarch_enterprise_award_1797129968622.jpg',
+    awardBadge: 'Human Affairs Priority Award',
+    imageUrl: '/src/assets/images/human_affairs_community_grant_1797464485209.jpg',
     ctaLabel: 'Read Matriarch Story',
   },
   {
@@ -346,61 +346,61 @@ export const defaultCarouselSlides = [
 ];
 
 export const policy = {
-  refundText: `1. Transparent One-Time Entry & Reroll Structure
-Every monthly cohort caps strictly at ${slots.maxContestants} contestant slots (numbers 1–200), selecting ${slots.monthlyWinners} monthly winners (${fees.currency} ${fees.individualReward.toLocaleString()} individual grant + full ${fees.currency} ${fees.individual.toLocaleString()} fee return + 1-week international entrepreneurship tour).
-- Individual Contestant Entry: ${fees.currency} ${fees.individual.toLocaleString()} one-time fee per monthly contest seat.
-- Team Entry (4 to 10 Members): ${fees.currency} ${fees.team.toLocaleString()} registered under the team lead, scaling the grant pool by team size and scope.
-- Monthly Reroll / Reapply Option: Existing verified entrants can reroll into a fresh monthly contest slot for ${fees.currency} ${fees.reroll.toLocaleString()} per monthly request.
+  refundText: `1. Transparent One-Time Entry & Next-Month Re-Entry Structure
+Every monthly round admits up to ${slots.maxContestants} applicant spots (numbers 1–200), selecting ${slots.monthlyWinners} monthly winners (${fees.currency} ${fees.individualReward.toLocaleString()} individual grant + full ${fees.currency} ${fees.individual.toLocaleString()} fee return + 1-week international entrepreneurship tour).
+- Individual Entry: ${fees.currency} ${fees.individual.toLocaleString()} one-time fee per monthly spot.
+- Team Entry (4 to 10 Members): ${fees.currency} ${fees.team.toLocaleString()} registered under the team lead, scaling the grant amount by team size and scope.
+- Next-Month Re-Entry Option: Returning applicants can re-enter a new monthly round for ${fees.currency} ${fees.reroll.toLocaleString()} per month.
 
 2. Why the ₦5,000 Individual & ₦20,000 Team Contribution Exists
-- Refundable Cohort Verification Deposit: All ${slots.monthlyWinners} monthly winners receive a 100% refund of their entry fee on top of their grant settlement.
-- Anti-Spam Seat Reservation & Due Diligence: Keeps our 200-slot pool exclusively for serious builders and verified entities.
-- Tour & Operations Co-Support: Helps coordinate verification audits and the 1-week global entrepreneurship conference tour across rotating host countries.
+- Refundable Verification Deposit: All ${slots.monthlyWinners} monthly winners receive a 100% refund of their entry fee on top of their grant payout.
+- Anti-Spam Spot Reservation & Review: Keeps our 200 monthly spots reserved exclusively for genuine builders and schools.
+- Tour & Operations Support: Helps coordinate verification checks and the 1-week global entrepreneurship conference tour across rotating host countries.
 
-3. 15-Minute Timed Treasury Box & Rotating Accounts
-Before final submission, your portal displays a timed 15-minute payment instruction box with the Admin-designated account number, bank name, Reference ID, and your assigned Contestant Number (1–200). Upload your transfer receipt image/PDF and remark of completion; once Admin approves payment, your application publishes automatically across the cohort.
+3. 15-Minute Timed Payment Box & Protected Accounts
+On Step 6 (Payment & Final Confirmation), your portal displays a timed 15-minute payment instruction box with the designated account number, bank name, Reference ID, and your assigned Contestant Number (1–200). Upload your transfer receipt image/PDF and remark of completion; while your payment is reviewed, you are taken to your referral page to track remaining referrals and any optional items you skipped.
 
 4. Full Refund Conditions
-You receive a 100% refund directly to your verified settlement account if:
-- You are selected among the ${slots.monthlyWinners} monthly winners (automatic fee refund included with disbursement).
+You receive a 100% refund directly to your verified payout account if:
+- You are selected among the ${slots.monthlyWinners} monthly winners (automatic fee refund included with payout).
 - Duplicate transfer occurred on the same application or contestant number.
-- The programme cancels or reschedules the active monthly cohort prior to winner selection.`,
+- The programme cancels or reschedules the active monthly round prior to winner selection.`,
 
   termsText: `1. African & Pan-African Diaspora Eligibility
-This grant programme welcomes citizens of African Union member states as well as verified Pan-African diaspora founders, teams (4–10 members), and accredited schools operating impactful continental initiatives.
+This grant programme welcomes citizens of African Union member states as well as verified Pan-African diaspora founders, teams (4–10 members), and accredited schools operating impactful initiatives.
 
-2. Monthly Contest Calendar (3rd – 31st Loop)
-- Registration Window: Opens on the 3rd of each month and closes on the 21st (or immediately once all 200 contestant numbers 1–200 are claimed).
-- Winner Outreach (22nd – 24th): Selected winners are contacted directly via verified Gmail, phone call, and WhatsApp.
-- Winner Announcement & 1-Week Tour (25th – 31st): 50 winners are publicly announced, disbursed, refunded their entry fee, and scheduled for our rotating international entrepreneurship tour.
+2. Monthly Grant Calendar (3rd – 31st Loop)
+- Registration Window: Opens on the 3rd of each month and closes on the 21st (or immediately once all 200 applicant numbers 1–200 are claimed).
+- Winner Outreach (22nd – 24th): Selected winners are contacted directly via verified email, phone call, and WhatsApp.
+- Winner Announcement & 1-Week Tour (25th – 31st): 50 winners are publicly announced, paid out, refunded their entry fee, and scheduled for our rotating international entrepreneurship tour.
 - Next Cycle Reset: Reopens on the 3rd of the following month.
 
-3. 50-Referral Federal Auto-Spot Pathway
-Each verified member receives a referral link. Referring 50 verified peers unlocks 1 guaranteed priority spot under foundation rules.
+3. 50-Referral Priority Auto-Spot Pathway
+Each member receives a personal referral link. Referring 50 verified peers unlocks 1 guaranteed priority spot under foundation rules.
 
-4. Priority Inclusion & Complete Documentation
-All required proposal steps, terms acceptance, priority inclusion details, KYC verification, and payment proof must be completed accurately before submission publishes.`,
+4. Simple 5-Step Application + Payment Confirmation
+Complete your basic contact details, payout bank account, short 50-word minimum proposal story, optional supporting details, simple declaration, and Step 6 payment confirmation to join the active round.`,
 
-  privacyText: `1. Role-Isolated Data Confidentiality
-Personal identification numbers, tax records, receipt uploads, and family priority narratives are strictly isolated and protected.
+  privacyText: `1. Confidentiality & Data Protection
+Personal contact numbers, bank details, receipt uploads, and family priority stories are protected and visible only to authorized programme officers.
 
-2. Multi-Device Audit & Rotating Treasury Protection
-Payment records, contestant numbers (1–200), account allocations, and support updates carry immutable statutory receipt references under ${programme.rcNumber} and synchronize in real time across devices.
+2. Multi-Device Sync & Account Protection
+Payment records, contestant numbers (1–200), account allocations, and support updates carry official receipt references and synchronize in real time across devices.
 
-3. Explicit Consent Before Story Publication
-No recipient photograph, testimonial, challenge narrative, or institution name is placed in the public celebration gallery without explicit consentPublic approval from the grantee.`,
+3. Explicit Permission Before Story Publication
+No recipient photograph, testimonial, challenge story, or organization name is placed in the public celebration gallery without explicit permission from the recipient.`,
 
   consentText:
-    'I confirm that all submitted identity, team, institution, and settlement account details are truthful, accept the monthly 200-slot contest and 15-minute payment verification terms, and approve publication only where explicit consentPublic permission is granted.',
+    'I confirm that my submitted details and payout account information are accurate, accept the monthly 200-spot grant terms, and allow public gallery publication only if I grant permission.',
 
-  grantRulesText: `1. Individual & Team Tiers (50 Monthly Winners out of 200 Contestants)
-Each monthly cohort admits up to ${slots.maxContestants} contestants (random slots 1–200) and awards ${slots.monthlyWinners} winners: ${fees.currency} ${fees.individualReward.toLocaleString()} + ${fees.currency} ${fees.individual.toLocaleString()} refund + 1-week entrepreneurship tour for individuals, or scaled team grants (4–10 members) under the ${fees.currency} ${fees.team.toLocaleString()} team tier.
+  grantRulesText: `1. Individual & Team Tiers (50 Monthly Winners out of 200 Spots)
+Each monthly round admits up to ${slots.maxContestants} applicants (random spots 1–200) and awards ${slots.monthlyWinners} winners: ${fees.currency} ${fees.individualReward.toLocaleString()} + ${fees.currency} ${fees.individual.toLocaleString()} refund + 1-week entrepreneurship tour for individuals, or scaled team grants (4–10 members) under the ${fees.currency} ${fees.team.toLocaleString()} team tier.
 
-2. Streamlined Gmail + KYC + Timed Payment Flow
-Verify via Gmail/Email login, complete KYC and priority inclusion details, review required proposal sections (optional fields suggested but non-blocking), claim your random contestant number (1–200) inside the 15-minute payment instruction box, and submit proof for instant Admin verification and auto-publication.
+2. Fast 5-Step Application + Step 6 Payment
+Sign in with email or Gmail, complete 5 concise steps (with a simple 50-word minimum story and optional fields you can skip and revisit anytime), claim your random contestant number (1–200) inside the 15-minute payment instruction box, and submit proof for confirmation and live updates.
 
-3. Monthly Reroll & 50-Referral Spot
-Returning entrants can reroll into any open monthly cycle for ${fees.currency} ${fees.reroll.toLocaleString()}, or unlock a guaranteed spot through 50 verified referrals.`,
+3. Next-Month Re-Entry & 50-Referral Spot
+Returning applicants can re-enter any open monthly round for ${fees.currency} ${fees.reroll.toLocaleString()}, or unlock a guaranteed spot through 50 verified referrals.`,
 } as const;
 
 export interface SimSector {
@@ -477,14 +477,14 @@ export interface SimTeamMember {
 }
 
 export const defaultHomeHero = {
-  kicker: 'Pan-African Grant Foundation · 50 Winners Monthly · 200 Contestant Pool',
+  kicker: 'Pan-African Grant Foundation · Federal Grant & Human Affairs Collaboration · Google Partner',
   motto: programme.motto,
   headline: '₦5,000,000+ Grants & Global Entrepreneurship Tours for Unseen Builders',
   subhead:
-    'Get the opportunity to realize the rights the world never let you realize. Verify via Gmail, complete KYC, join our monthly 200-contestant pool (3rd–21st), and compete for 50 monthly grants with full fee refunds for winners and 1-week international conference tours.',
-  primaryCta: 'Enter Monthly Cohort',
-  captionLabel: `${programme.rcNumber} · Co-Backed by Aliko Dangote Philanthropy & Google Africa`,
-  captionText: 'Individual ₦5,000 · Team (4–10) ₦20,000 · Monthly Reroll ₦1,500 · 50 Winners Announced on the 25th.',
+    'In collaboration with Federal Government Grant programmes, Human Affairs social welfare desks, and Google Africa: apply in 5 quick steps with a 50-word story, claim 1 of 200 monthly spots (3rd–21st), and compete for 50 monthly grants, full fee refunds for winners, and 1-week conference tours.',
+  primaryCta: 'Apply for This Month',
+  captionLabel: 'In Collaboration with Federal Government Grant, Human Affairs Services & Google',
+  captionText: 'Individual ₦5,000 · Team (4–10) ₦20,000 · Re-Entry ₦1,500 · 50 Winners Announced on the 25th.',
 };
 
 export const teamMembers: SimTeamMember[] = [
@@ -497,20 +497,20 @@ export const teamMembers: SimTeamMember[] = [
   {
     name: 'Dr. Folake Adeyemi',
     role: 'Executive Programme Director',
-    bio: 'Development-finance leader overseeing continental grant governance, priority family windows, and milestone disbursements.',
-    photoUrl: '/sim-media/team-director.jpg',
+    bio: 'Development-finance leader overseeing continental grant governance, Human Affairs family windows, and milestone disbursements.',
+    photoUrl: '/src/assets/images/team_director_portrait_1795351087638.jpg',
   },
   {
     name: 'Ibrahim Danjuma, FCA',
     role: 'Chief Audit & Compliance Officer',
-    bio: 'Chartered accountant leading corporate registry checks, bank account matching, and statutory receipt governance.',
-    photoUrl: '/sim-media/team-governance.jpg',
+    bio: 'Chartered accountant leading verification checks, settlement matching, and statutory receipt governance.',
+    photoUrl: '/src/assets/images/team_governance_portrait_1795351087631.jpg',
   },
   {
     name: 'Wanjiru Kamau',
     role: 'Head of Enterprise & School Screening',
     bio: 'Coordinates independent sector reviewers across East, West, and Southern Africa plus our diaspora advisory desks.',
-    photoUrl: '/sim-media/team-grants.jpg',
+    photoUrl: '/src/assets/images/team_grants_portrait_1795351087626.jpg',
   },
 ];
 
@@ -524,100 +524,107 @@ export interface SimSponsorSeed {
 
 export const seededSponsors: SimSponsorSeed[] = [
   {
+    tier: 'LEAD_FEDERAL',
+    name: 'Federal Government Grant & Ministry of Industry, Trade & Investment',
+    logoUrl: '/src/assets/images/partner_sovereign_ministries_1795358415252.jpg',
+    linkUrl: 'https://fmiti.gov.ng',
+    roleDescription: 'Official Federal Government Grant collaboration — programme charter endorsement, MSME & school verification alignment, and continental SME policy oversight.',
+  },
+  {
+    tier: 'LEAD_FEDERAL',
+    name: 'Federal Ministry of Humanitarian Affairs & Human Affairs Services',
+    logoUrl: '/src/assets/images/human_affairs_community_grant_1797464485209.jpg',
+    linkUrl: 'https://fmhds.gov.ng',
+    roleDescription: 'Human Affairs & Social Welfare Desk collaborator — safeguarding widows, elderly matriarchs, unsupported households, and rural cooperatives in grant selection.',
+  },
+  {
+    tier: 'IN_KIND',
+    name: 'Google — Official Technology, Search & Google Africa Collaborator',
+    logoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
+    linkUrl: 'https://startup.google.com/programs/accelerator/africa/',
+    roleDescription: 'Official Google collaboration — continental digital discovery, Google for Startups Africa cloud credits, Android/Search outreach, and STEM clinics.',
+  },
+  {
     tier: 'CO_FUNDER',
     name: 'Aliko Dangote Philanthropy & Foundation Partner',
-    logoUrl: '/sim-media/partner-sovereign-ministries.jpg',
+    logoUrl: '/src/assets/images/partner_summit_banner_1795358416556.jpg',
     linkUrl: 'https://www.dangote.com/foundation/',
     roleDescription: 'African Philanthropy Co-Sponsor — nutrition, agribusiness processing, maternal enterprise, and SME industrialization grants across Africa.',
   },
   {
-    tier: 'IN_KIND',
-    name: 'Google Africa — Official Advertising & Cloud Partner',
-    logoUrl: '/sim-media/partner-google-africa.jpg',
-    linkUrl: 'https://startup.google.com/programs/accelerator/africa/',
-    roleDescription: 'Global Technology & Advertising Partner — continental outreach visibility, non-dilutive cloud credits, and technical founder clinics.',
-  },
-  {
-    tier: 'LEAD_FEDERAL',
-    name: 'Federal Ministry of Industry, Trade & Investment (Nigeria)',
-    logoUrl: '/sim-media/partner-sovereign-ministries.jpg',
-    linkUrl: 'https://fmiti.gov.ng',
-    roleDescription: 'Host sovereign ministry — programme charter endorsement, corporate registry coordination, and continental SME policy oversight.',
-  },
-  {
     tier: 'LEAD_FEDERAL',
     name: 'German Federal Ministry for Economic Cooperation & Development (BMZ / GIZ)',
-    logoUrl: '/sim-media/partner-intl-agencies.jpg',
+    logoUrl: '/src/assets/images/partner_intl_agencies_1795358415170.jpg',
     linkUrl: 'https://www.bmz.de/en',
     roleDescription: 'International development partner — clean energy microgrid underwriting and technical vocational STEM lab equipment grants.',
   },
   {
     tier: 'LEAD_FEDERAL',
     name: 'UK Foreign, Commonwealth & Development Office (FCDO)',
-    logoUrl: '/sim-media/partner-intl-agencies.jpg',
+    logoUrl: '/src/assets/images/global_entrepreneurship_tour_1797464483418.jpg',
     linkUrl: 'https://www.gov.uk/government/organisations/foreign-commonwealth-development-office',
     roleDescription: 'Commonwealth international sponsor — East & West Africa agribusiness, climate resilience, and diaspora enterprise bridge.',
   },
   {
     tier: 'LEAD_FEDERAL',
     name: 'U.S. African Development Foundation (USADF)',
-    logoUrl: '/sim-media/partner-intl-agencies.jpg',
+    logoUrl: '/src/assets/images/hero_pan_african_summit_1797464481179.jpg',
     linkUrl: 'https://www.usadf.gov',
     roleDescription: 'United States development partner — grassroots community enterprise capacity building and women-led cooperative support.',
   },
   {
     tier: 'CO_FUNDER',
     name: 'African Development Bank (AfDB) Youth & Innovation Facility',
-    logoUrl: '/sim-media/partner-multilateral-bank.jpg',
+    logoUrl: '/src/assets/images/partner_multilateral_bank_1795358415478.jpg',
     linkUrl: 'https://www.afdb.org',
     roleDescription: 'Multilateral development bank — continental manufacturing, water sanitation, and secondary STEM facility co-financing.',
   },
   {
     tier: 'CO_FUNDER',
     name: 'Continental Meridian Bank Plc',
-    logoUrl: '/sim-media/sponsor-bank.png',
+    logoUrl: '/src/assets/images/capital_endowment_vault_1797464484902.jpg',
     linkUrl: 'https://continentalmeridianbank.africa',
-    roleDescription: 'Escrow settlement partner — dedicated corporate clearing corridors and cross-border NGN / USD disbursement rails.',
+    roleDescription: 'Escrow settlement partner — dedicated clearing corridors and cross-border NGN / USD disbursement rails.',
   },
   {
     tier: 'CO_FUNDER',
     name: 'Savanna Telecoms Foundation',
-    logoUrl: '/sim-media/sponsor-telco.png',
+    logoUrl: '/src/assets/images/stem_scholars_laboratory_1797464483431.jpg',
     linkUrl: 'https://savannatelco.org/foundation',
     roleDescription: 'Co-funder — accredited school broadband connectivity and rural science laboratory underwriting.',
   },
   {
     tier: 'IN_KIND',
     name: 'Abuja & Nairobi Civic Counsel LLP',
-    logoUrl: '/sim-media/sponsor-legal.png',
+    logoUrl: '/src/assets/images/foundation_emblem_seal_1795350243466.jpg',
     linkUrl: 'https://civiccounsel.africa',
-    roleDescription: 'In-kind legal partner — cross-border corporate charter, intellectual property, and regulatory compliance verification.',
+    roleDescription: 'In-kind legal partner — cross-border charter, intellectual property, and governance compliance guidance.',
   },
   {
     tier: 'IN_KIND',
     name: 'Meridian Assurance & Audit Partners',
-    logoUrl: '/sim-media/sponsor-audit.png',
+    logoUrl: '/src/assets/images/award_ceremony_entrepreneurs_1797464484022.jpg',
     linkUrl: 'https://meridianaudit.africa',
-    roleDescription: 'In-kind accounting firm — independent cycle reconciliation, tax compliance audit, and disbursement sign-off.',
+    roleDescription: 'In-kind accounting firm — independent cycle reconciliation, audit verification, and disbursement sign-off.',
   },
   {
     tier: 'IN_KIND',
     name: 'Co-Creation Continental Innovation Hub',
-    logoUrl: '/sim-media/sponsor-hub.png',
+    logoUrl: '/src/assets/images/celebration_gala_hero_1797129967618.jpg',
     linkUrl: 'https://cchub.africa',
     roleDescription: 'In-kind innovation hub — post-award engineering clinics, hardware prototyping benches, and founder mentorship.',
   },
   {
     tier: 'PATRON',
     name: 'Chief Olusegun Balogun',
-    logoUrl: '/sim-media/sponsor-patron-1.png',
+    logoUrl: '/src/assets/images/winner_manufacturing_founder_1795353826149.jpg',
     linkUrl: 'https://paeegf.org/patrons/olusegun-balogun',
     roleDescription: 'Founding Individual Patron — Gold Endowment Tier underwriting Accredited School STEM Lab cohorts.',
   },
   {
     tier: 'PATRON',
     name: 'Amb. Amina Diallo-Mensah',
-    logoUrl: '/sim-media/sponsor-patron-2.png',
+    logoUrl: '/src/assets/images/winner_healthcare_director_1795353827417.jpg',
     linkUrl: 'https://paeegf.org/patrons/amina-diallo-mensah',
     roleDescription: 'Individual Patron — Emerald Enterprise Tier championing women matriarchs and clean-energy builders.',
   },
@@ -626,43 +633,33 @@ export const seededSponsors: SimSponsorSeed[] = [
 export const howItWorksSteps = [
   {
     step: 1,
-    title: 'Gmail / Email Login & Instant Profile Setup',
-    detail: 'Sign in with Gmail or email, upload your portrait or entity photo on your dashboard, and skip slow SMS loops.',
+    title: 'Step 1 · Quick Profile, Salutation & Tier Selection',
+    detail: 'Sign in with Gmail or email, choose how you wish to be addressed (He / Him, She / Her, or Rather not say), and pick Individual (₦5,000) or Team (₦20,000 · 4–10 members).',
   },
   {
     step: 2,
-    title: 'Select Individual (₦5,000) or Team (₦20,000 · 4–10 Members)',
-    detail: 'Choose Business or School grant and Individual (₦5M reward) or Team entry (4–10 members registered under you with scaled grant scope).',
+    title: 'Step 2 · Venture or School & Payout Bank Details',
+    detail: 'Enter your venture or school name alongside your payout bank details. Extra registration numbers (such as RC or TIN) are optional and can be skipped anytime.',
   },
   {
     step: 3,
-    title: 'Priority Inclusion, Terms & KYC Verification',
-    detail: 'Accept Terms & Conditions, complete mandatory priority and KYC settlement details, and use Back anytime to refine earlier entries.',
+    title: 'Step 3 · Short Proposal & 50-Word Story',
+    detail: 'Tell us what you are building in a plain, simple proposal story (minimum 50 words—no long exams or complex jargon required).',
   },
   {
     step: 4,
-    title: 'Complete Required Proposal Fields (Optional Suggested)',
-    detail: 'Meet clear word/length standards on required sections; optional fields are helpful suggestions that never block moving forward.',
+    title: 'Step 4 · Lead Contact & Optional Files',
+    detail: 'Confirm your lead contact person and upload a supporting certificate or school letter if available—or skip the upload and return to it later.',
   },
   {
     step: 5,
-    title: 'Claim Contestant # (1–200) in 15-Min Payment Box',
-    detail: 'On the final review step, draw an available random contestant number (1–200), copy the Admin-configured bank account & Reference ID within 15 minutes, and upload receipt + remark.',
+    title: 'Step 5 · Single Pledge, Signature & Quick Review',
+    detail: 'Review your summary (including any skipped optional items), sign one simple integrity pledge, and move straight into Step 6 Payment.',
   },
   {
     step: 6,
-    title: 'Admin Payment Confirmation & Auto-Publication',
-    detail: 'Your entry waits briefly in Pending Payment Approval; once confirmed by Administration, all your details publish automatically across the cohort.',
-  },
-  {
-    step: 7,
-    title: '50-Referral Auto-Spot & ₦1,500 Monthly Reroll',
-    detail: 'Reach 50 verified referrals for a guaranteed priority spot, or reroll in a new monthly cycle for ₦1,500 with second-resubmission winning tips unlocked.',
-  },
-  {
-    step: 8,
-    title: '22nd–24th Winner Outreach · 25th Announcement & Tour',
-    detail: '50 monthly winners are contacted via Gmail, Call & WhatsApp (22nd–24th), announced publicly on the 25th, refunded their fee, disbursed, and flown on a 1-week entrepreneurship tour.',
+    title: 'Step 6 · 15-Min Payment Box, Wait Notice & Referral Hub',
+    detail: 'Claim a random Contestant # (1–200), transfer inside the 15-minute payment box, and hear your confirmation chime while we review your payment and open your 50-Referral tracker.',
   },
 ];
 
@@ -673,39 +670,39 @@ export interface SimFaqItem {
 
 export const faqs: SimFaqItem[] = [
   {
-    question: 'How do the ₦5,000 Individual, ₦20,000 Team, and ₦1,500 Reroll fees work?',
+    question: 'How simple is the application form and what is the minimum word count?',
     answer:
-      'Individual contestants pay a one-time ₦5,000 monthly entry fee toward a ₦5,000,000 grant, full ₦5,000 fee refund upon winning, and a 1-week international conference tour. Teams of 4–10 members pay ₦20,000 under the lead applicant for scaled team grants. Returning applicants can reroll into a new monthly cycle for ₦1,500.',
+      'The application takes only 5 straightforward steps plus Step 6 payment confirmation. Only one short proposal story of at least 50 words is required—heavy corporate paperwork like RC or TIN numbers is completely optional and can be skipped without blocking your entry.',
   },
   {
-    question: 'How does the 200-contestant number pool (1–200) and monthly schedule work?',
+    question: 'How do the ₦5,000 Individual, ₦20,000 Team, and ₦1,500 Re-Entry fees work?',
     answer:
-      'Registration opens on the 3rd of each month and assigns each contestant a unique random number between 1 and 200. Registration closes on the 21st—or immediately when all 200 numbers are taken—followed by winner outreach (22nd–24th via Gmail, Call & WhatsApp), public announcement + disbursement + 1-week tour (25th–31st), and reopening on the 3rd.',
+      'Individual applicants pay a one-time ₦5,000 monthly entry fee toward a ₦5,000,000 grant, full ₦5,000 fee refund upon winning, and a 1-week international conference tour. Teams of 4–10 members pay ₦20,000 under the lead applicant for scaled team grants. Returning applicants can re-enter a new monthly round for ₦1,500.',
   },
   {
-    question: 'What happens inside the 15-minute payment instruction box before submitting?',
+    question: 'How do the 200 monthly applicant numbers (1–200) and schedule work?',
     answer:
-      'Before final submission, a timed 15-minute payment box generates your assigned Contestant Number (1–200), Reference ID, and designated treasury account. Copy the details, transfer your fee, enter a completion remark, and upload your receipt image/PDF. If 15 minutes pass without action, you can prolong/regenerate the box cleanly.',
+      'Registration opens on the 3rd of each month and assigns each applicant a unique random number between 1 and 200. Registration closes on the 21st—or immediately when all 200 numbers are taken—followed by winner outreach (22nd–24th via email, Call & WhatsApp), public announcement + payout + 1-week tour (25th–31st), and reopening on the 3rd.',
   },
   {
-    question: 'What happens after I upload my payment receipt?',
+    question: 'What happens inside the 15-minute payment instruction box on Step 6?',
     answer:
-      'Your application stays in Pending Payment Approval until our Administration team confirms your transfer. Immediately upon approval, your entry auto-publishes and submits with real-time notifications across all your devices.',
+      'Step 6 generates your assigned Contestant Number (1–200), Reference ID, and designated payment account inside a 15-minute window. Once you submit your payment proof, a confirmation chime plays, a waiting status banner confirms your payment is under review, and you are taken directly to your Referral Hub.',
   },
   {
-    question: 'How does the 50-Referral Auto-Spot pathway work?',
+    question: 'How does the 50-Referral Priority Auto-Spot pathway work?',
     answer:
-      'Share your unique referral code from your portal dashboard. Once 50 verified builders register through your link, you unlock a guaranteed priority spot in the cohort.',
+      'After submitting, your Referral Hub shows the 50-referral promise, your live progress count, how many referrals remain to reach 50, and quick links back to any optional items you skipped earlier.',
   },
   {
     question: 'When do the winning probability example tips appear?',
     answer:
-      'To keep first-time evaluations authentic, detailed starter and continuation tips appear exclusively on your second resubmission or reroll inside the proposal wizard.',
+      'To keep first-time evaluations authentic, detailed starter and continuation tips appear exclusively on your second resubmission or next-month re-entry inside the application form.',
   },
   {
     question: 'How do I reach support if a payment or deadline needs help?',
     answer:
-      'Use the floating Cloud Support Chatbox in the bottom corner—managed directly by the Administration team. It collapses cleanly when resolved and beams red whenever an Admin reply or alert arrives.',
+      'Use the floating Cloud Support Chatbox in the bottom corner—managed directly by the Administration team. It collapses cleanly when resolved and updates in real time whenever a reply arrives.',
   },
 ];
 
@@ -747,7 +744,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyAdvice:
       'Document every household or clinic you have already helped — real proof outshines fancy pitch decks every time.',
     testimonial:
-      'Only after passing screening did we clear the assessment step, receive our RC-stamped receipt, and connect 18 rural maternity clinics to silent 24-hour solar cold storage.',
+      'Only after passing screening did we clear the assessment step, receive our stamped receipt, and connect 18 rural maternity clinics to silent 24-hour solar cold storage.',
     consentPublic: true,
     approved: true,
   },
@@ -764,7 +761,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyChallenge:
       'At age 61 and raising grandchildren alone after losing her husband, Hawa crushed shea nuts by hand under scorching heat alongside twelve other widows.',
     storyTransformation:
-      'Through the Foundation’s Matriarch & Widow Priority Window, the guild installed two hydraulic presses and a clean drying house, tripling monthly family incomes.',
+      'Through the Foundation’s Human Affairs & Matriarch Priority Window, the guild installed two hydraulic presses and a clean drying house, tripling monthly family incomes.',
     storyAdvice:
       'Never tell yourself you are too old or too unseen to apply. Ask a younger neighbor to help upload your documents and stand tall in your truth.',
     testimonial:
@@ -822,7 +819,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'EcoFresh Cold-Chain Logistics Ltd',
     country: 'Ghana',
     sector: 'Agribusiness & Cold-Chain',
-    photoUrl: '/sim-media/winner-biz-2.jpg',
+    photoUrl: '/src/assets/images/human_affairs_community_grant_1797464485209.jpg',
     videoUrl: null,
     awardDate: '14 September 2026',
     branchRegion: 'West Coast Arm — Accra, Ghana',
@@ -843,12 +840,12 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Rift Valley Pump Fabricators Ltd',
     country: 'Kenya',
     sector: 'Light Manufacturing & Fabrication',
-    photoUrl: '/sim-media/winner-biz-3.jpg',
+    photoUrl: '/src/assets/images/winner_manufacturing_founder_1795353826149.jpg',
     videoUrl: null,
     awardDate: '02 September 2026',
     branchRegion: 'East Africa Arm — Nairobi, Kenya',
     storyChallenge:
-      'Imported irrigation pump brackets doubled in price overnight, stalling smallholder drip-farming orders.',
+      'Imported irrigation pump brackets doubled in price overnight, stalling smallholder drip-farming supplies.',
     storyTransformation:
       'A Foundation equipment grant bought a CNC pipe bender, lowering local bracket costs by 41% and hiring six apprentices.',
     storyAdvice:
@@ -864,7 +861,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'MediTrust Regional Diagnostics Ltd',
     country: 'Ghana',
     sector: 'Primary Healthcare & Diagnostics',
-    photoUrl: '/sim-media/winner-biz-4.jpg',
+    photoUrl: '/src/assets/images/winner_healthcare_director_1795353827417.jpg',
     videoUrl: null,
     awardDate: '21 August 2026',
     branchRegion: 'West Coast Arm — Accra, Ghana',
@@ -873,7 +870,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyTransformation:
       'Automated hematology equipment now serves four district maternity posts with same-afternoon electronic lab reports.',
     storyAdvice:
-      'Apply early, keep your tax and regulatory certificates sharp, and treat verification as your strength.',
+      'Apply early, keep your entity documents clear, and treat verification as your strength.',
     testimonial:
       'Our analyzer reduced diagnostic turnaround from three days to two hours across four rural maternity clinics.',
     consentPublic: true,
@@ -885,7 +882,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Diapo Éditions & Craft Guild SARL',
     country: 'Senegal',
     sector: 'Educational Publishing & Craft Guilds',
-    photoUrl: '/sim-media/winner-biz-5.jpg',
+    photoUrl: '/src/assets/images/award_ceremony_entrepreneurs_1797464484022.jpg',
     videoUrl: null,
     awardDate: '11 August 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -906,7 +903,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Sahel Grid Engineering Plc',
     country: 'Nigeria',
     sector: 'Clean Energy & Microgrids',
-    photoUrl: '/sim-media/winner-biz-6.jpg',
+    photoUrl: '/src/assets/images/winner_business_portrait_1795350244420.jpg',
     videoUrl: null,
     awardDate: '28 July 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -915,9 +912,9 @@ export const seededWinners: SeedWinnerItem[] = [
     storyTransformation:
       'Tunde’s workshop assembled modular lithium battery racks powering 14 solar community mills cleanly.',
     storyAdvice:
-      'Match your entity bank account name identically before submitting — clean KYC accelerates every approval.',
+      'Match your payout bank account name carefully before submitting — clean details accelerate every approval.',
     testimonial:
-      'Every milestone tranche was disbursed smoothly into our verified corporate treasury account.',
+      'Every milestone tranche was disbursed smoothly into our verified treasury account.',
     consentPublic: true,
     approved: true,
   },
@@ -927,7 +924,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Atlas Water Kiosks Ltd',
     country: 'Morocco',
     sector: 'Water, Sanitation & Circular Waste',
-    photoUrl: '/sim-media/winner-biz-7.jpg',
+    photoUrl: '/src/assets/images/celebration_gala_hero_1797129967618.jpg',
     videoUrl: null,
     awardDate: '15 July 2026',
     branchRegion: 'Diaspora & North Corridor',
@@ -948,7 +945,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Kigali Merchant Dispatch Ltd',
     country: 'Rwanda',
     sector: 'Software, Logistics & Digital Trade',
-    photoUrl: '/sim-media/winner-biz-8.jpg',
+    photoUrl: '/src/assets/images/global_entrepreneurship_tour_1797464483418.jpg',
     videoUrl: null,
     awardDate: '03 July 2026',
     branchRegion: 'East Africa Arm — Nairobi, Kenya',
@@ -957,7 +954,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyTransformation:
       'Built offline-first USSD restock alerts now trusted by 620 hardware and agro-input dealers.',
     storyAdvice:
-      'Share your active referral link honestly — rallying 30 peers builds an entire ecosystem around you.',
+      'Share your active referral link honestly — rallying 50 peers builds an entire ecosystem around you.',
     testimonial:
       'Offline USSD inventory tracking helped 620 neighborhood merchants stay stocked and bank-ready.',
     consentPublic: true,
@@ -969,7 +966,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Zambezi Grain Milling Co-op',
     country: 'Zambia',
     sector: 'Agribusiness & Cold-Chain',
-    photoUrl: '/sim-media/winner-biz-9.jpg',
+    photoUrl: '/src/assets/images/hero_pan_african_enterprise_1795350244555.jpg',
     videoUrl: null,
     awardDate: '19 June 2026',
     branchRegion: 'Southern Africa Arm — Johannesburg',
@@ -990,7 +987,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Nile Circular Packaging Ltd',
     country: 'Egypt',
     sector: 'Water, Sanitation & Circular Waste',
-    photoUrl: '/sim-media/winner-biz-10.jpg',
+    photoUrl: '/src/assets/images/hero_pan_african_summit_1797464481179.jpg',
     videoUrl: null,
     awardDate: '06 June 2026',
     branchRegion: 'East & North Africa Window',
@@ -1011,7 +1008,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Atlanta-Accra Cocoa Tech Co.',
     country: 'United States / Ghana',
     sector: 'Agribusiness & Cold-Chain',
-    photoUrl: '/sim-media/winner-biz-1.jpg',
+    photoUrl: '/src/assets/images/partner_summit_banner_1795358416556.jpg',
     videoUrl: null,
     awardDate: '24 May 2026',
     branchRegion: 'Diaspora Arm — Toronto & Atlanta',
@@ -1034,7 +1031,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'STEM & Technical School Labs',
     institutionName: 'Greenhill Technical Secondary School',
     course: 'Secondary Mechatronics & Renewable Energy Systems',
-    photoUrl: '/sim-media/winner-sch-2.jpg',
+    photoUrl: '/src/assets/images/stem_scholars_laboratory_1797464483431.jpg',
     videoUrl: null,
     awardDate: '12 May 2026',
     branchRegion: 'East Africa Arm — Nairobi, Kenya',
@@ -1043,7 +1040,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyTransformation:
       'Funded a 60-student robotics guild where teenagers now build automated drip-irrigation timers for neighboring farms.',
     storyAdvice:
-      'Have your principal and workshop patron verify your school registration certificate upfront.',
+      'Have your principal and workshop patron endorse your school letter upfront.',
     testimonial:
       'Sixty students designed solar DC test rigs funded entirely through the School innovation track.',
     consentPublic: true,
@@ -1057,7 +1054,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'Educational Publishing & Craft Guilds',
     institutionName: 'Lycée Technique Mariama Bâ',
     course: 'Applied Chemistry & Bilingual Curriculum Design',
-    photoUrl: '/sim-media/winner-sch-3.jpg',
+    photoUrl: '/src/assets/images/winner_school_portrait_1795350243850.jpg',
     videoUrl: null,
     awardDate: '28 April 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -1080,7 +1077,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'Primary Healthcare & Diagnostics',
     institutionName: 'Takoradi Technical University',
     course: 'Biomedical Equipment Maintenance (HND Year 3)',
-    photoUrl: '/sim-media/winner-sch-4.jpg',
+    photoUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
     videoUrl: null,
     awardDate: '14 April 2026',
     branchRegion: 'West Coast Arm — Accra, Ghana',
@@ -1103,7 +1100,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'Water, Sanitation & Circular Waste',
     institutionName: 'University of Nigeria, Nsukka',
     course: 'Agricultural & Bioresources Engineering',
-    photoUrl: '/sim-media/winner-sch-5.jpg',
+    photoUrl: '/src/assets/images/partner_intl_agencies_1795358415170.jpg',
     videoUrl: null,
     awardDate: '02 April 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -1124,7 +1121,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Kaduna Inclusive Tailoring Collective',
     country: 'Nigeria',
     sector: 'Educational Publishing & Craft Guilds',
-    photoUrl: '/sim-media/winner-biz-1.jpg',
+    photoUrl: '/src/assets/images/winner_textile_cooperative_1795353827114.jpg',
     videoUrl: null,
     awardDate: '18 March 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -1133,7 +1130,7 @@ export const seededWinners: SeedWinnerItem[] = [
     storyTransformation:
       'Equipped an industrial solar embroidery cooperative supporting 24 single mothers and widows.',
     storyAdvice:
-      'Use the Unsupported Family priority narrative honestly — human resilience is counted alongside numbers.',
+      'Use the Human Affairs & Unsupported Family priority narrative honestly — human resilience is counted alongside numbers.',
     testimonial:
       'Twenty-four mothers now fulfill school uniform contracts reliably without kerosene lamps.',
     consentPublic: true,
@@ -1147,7 +1144,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'STEM & Technical School Labs',
     institutionName: 'Mbare Heritage High School',
     course: 'Inclusive Assistive Computing & Audio-STEM',
-    photoUrl: '/src/assets/images/scholars_celebration_1797129968256.jpg',
+    photoUrl: '/src/assets/images/partner_sovereign_ministries_1795358415252.jpg',
     videoUrl: null,
     awardDate: '04 March 2026',
     branchRegion: 'Southern Africa Arm — Johannesburg',
@@ -1168,7 +1165,7 @@ export const seededWinners: SeedWinnerItem[] = [
     businessName: 'Bamako Solar Grain & Honey Mill',
     country: 'Mali',
     sector: 'Agribusiness & Cold-Chain',
-    photoUrl: '/src/assets/images/matriarch_enterprise_award_1797129968622.jpg',
+    photoUrl: '/src/assets/images/winner_agritech_portrait_1795351087743.jpg',
     videoUrl: null,
     awardDate: '19 February 2026',
     branchRegion: 'West Africa HQ — Abuja, Nigeria',
@@ -1191,7 +1188,7 @@ export const seededWinners: SeedWinnerItem[] = [
     sector: 'STEM & Technical School Labs',
     institutionName: 'Ibadan Community Technical College',
     course: 'Water Quality Testing & Analytical Chemistry',
-    photoUrl: '/src/assets/images/diaspora_fellows_award_1797129969078.jpg',
+    photoUrl: '/src/assets/images/winner_stem_students_1795353826653.jpg',
     videoUrl: null,
     awardDate: '05 February 2026',
     branchRegion: 'Diaspora Arm — Toronto & Atlanta',
@@ -1289,9 +1286,9 @@ export const defaultPaymentClearingConfig = {
   rotationMode: 'PER_APPLICATION_HASH' as const,
   referenceFormat: 'PAEEGF-{CYCLE}-C{CONTESTANT}-{APPID}',
   rotationNotice:
-    'For treasury security and anti-spoofing compliance, official settlement accounts rotate across Foundation clearing corridors and expire in 15 minutes inside your checkout box. Always copy the exact account number, Reference ID, and Contestant Number shown before transferring.',
+    'For your payment security and anti-fraud protection, official bank accounts rotate across Foundation partner banks and stay active for 15 minutes inside your checkout box. Always copy the exact account number, Reference ID, and Contestant Number shown before transferring.',
   securityPolicyNote:
-    'Transfer the exact Individual (₦5,000), Team (₦20,000), or Reroll (₦1,500) amount using your generated Reference ID, then submit your completion remark and receipt image/PDF.',
+    'Transfer the exact Individual (₦5,000), Team (₦20,000), or Re-Entry (₦1,500) amount using your generated Reference ID, then submit your completion remark and receipt image/PDF.',
   preDraftTemplates: PAYMENT_PRE_DRAFT_TEMPLATES,
   paymentOptions: [
     {
@@ -1584,10 +1581,10 @@ export const FOUNDERS_CONNECTION_TREE: {
     title: 'Co-Founder & Chairman Emeritus',
     location: 'Abuja · London Diplomatic Charter',
     contribution:
-      'Endowed the founding charter in 2019, architected the non-dilutive grant constitution, and established the 200-seat monthly merit pool with transparent fee-refund guarantees.',
+      'Endowed the founding charter in 2019, architected the non-dilutive grant constitution, and established the 200-spot monthly programme with transparent fee-refund guarantees.',
     remark:
       'We did not establish this Foundation to ask founders for equity—we established it to give builders the first right to stand on their own strength.',
-    imageUrl: '/sim-media/founder-hendrick.jpg',
+    imageUrl: '/src/assets/images/founder_hendrick_lawson_1797129968488.jpg',
   },
   executives: [
     {
@@ -1597,10 +1594,10 @@ export const FOUNDERS_CONNECTION_TREE: {
       title: 'Executive Director, Secretariat',
       location: 'Abuja Continental HQ',
       contribution:
-        'Leads continental operations, sector rubric calibration, and the monthly 22nd–24th finalist verification outreach across all participating hubs.',
+        'Leads continental operations, Federal Grant & Human Affairs alignment, and monthly finalist outreach across all participating hubs.',
       remark:
-        'Every merit application is scored across five documented rubrics so talent from any workshop or campus can compete on equal footing.',
-      imageUrl: '/sim-media/team-director.jpg',
+        'Every merit application is scored across transparent criteria so talent from any workshop or campus can compete on equal footing.',
+      imageUrl: '/src/assets/images/team_director_portrait_1795351087638.jpg',
     },
     {
       id: 'tree-exec-ibrahim',
@@ -1609,10 +1606,10 @@ export const FOUNDERS_CONNECTION_TREE: {
       title: 'Chief Treasury & Compliance Officer',
       location: 'Abuja · Lagos Clearing',
       contribution:
-        'Oversees the 15-minute clearing window, rotating institutional settlement rails, 100% winner fee-refund accounting, and zero-exception audit logs.',
+        'Oversees the 15-minute checkout window, rotating settlement corridors, 100% winner fee-refund accounting, and clean audit trails.',
       remark:
-        'Financial clarity protects both the applicant and the endowment; every verified naira and dollar receipt carries an immutable treasury trail.',
-      imageUrl: '/sim-media/team-governance.jpg',
+        'Financial clarity protects both the applicant and the endowment; every verified receipt carries an official reference.',
+      imageUrl: '/src/assets/images/team_governance_portrait_1795351087631.jpg',
     },
     {
       id: 'tree-exec-wanjiru',
@@ -1624,10 +1621,34 @@ export const FOUNDERS_CONNECTION_TREE: {
         'Coordinates STEM & Vocational School Labs, 4–10 member Team Allocation parity, and the 1-week global entrepreneurship conference tour logistics.',
       remark:
         'Whether a solo enterprise receives ₦5,000,000 or a ten-member team scales to ₦25,000,000, mentorship begins the day winners are announced on the 25th.',
-      imageUrl: '/sim-media/team-grants.jpg',
+      imageUrl: '/src/assets/images/team_grants_portrait_1795351087626.jpg',
     },
   ],
   alliances: [
+    {
+      id: 'tree-ally-federal-human-affairs',
+      tier: 'ALLIANCE',
+      name: 'Federal Government Grant & Human Affairs Services',
+      title: 'Federal Enterprise Charter & Social Welfare Desk',
+      location: 'Abuja · Continental Ministries',
+      contribution:
+        'Co-aligns Federal Government Grant MSME standards alongside Human Affairs social welfare protection for widows, elders, and community cooperatives.',
+      remark:
+        'Direct collaboration keeps grassroots families and community entrepreneurs at the center of national recovery.',
+      imageUrl: '/src/assets/images/human_affairs_community_grant_1797464485209.jpg',
+    },
+    {
+      id: 'tree-ally-google',
+      tier: 'ALLIANCE',
+      name: 'Google — Google Africa Partner',
+      title: 'Official Advertising, Cloud & Startup Partner',
+      location: 'Nairobi · Accra · London',
+      contribution:
+        'Supports continental Search & Ads outreach, Google Cloud credits, digital trade clinics, and executive leadership sessions on the 1-week tour.',
+      remark:
+        'Connecting resilient local entrepreneurs directly to global technical networks turns neighborhood prototypes into cross-border builders.',
+      imageUrl: '/src/assets/images/partner_google_africa_1795358415176.jpg',
+    },
     {
       id: 'tree-ally-dangote',
       tier: 'ALLIANCE',
@@ -1638,31 +1659,7 @@ export const FOUNDERS_CONNECTION_TREE: {
         'Co-underwrites cold-chain agribusiness, fabrication equipment grants, and industrial supply-chain mentoring for Cohort winners.',
       remark:
         'Africa’s industrial capacity grows fastest when young workshop founders receive non-dilutive tooling capital before debt traps slow them down.',
-      imageUrl: '/sim-media/sponsor-patron-1.png',
-    },
-    {
-      id: 'tree-ally-google',
-      tier: 'ALLIANCE',
-      name: 'Google Africa Strategic Partner',
-      title: 'Cloud Infrastructure & Summit Curriculum Partner',
-      location: 'Nairobi · Accra · London',
-      contribution:
-        'Supports technical verification tooling, digital trade readiness modules, and executive leadership workshops on the 1-week entrepreneurship tour.',
-      remark:
-        'Connecting resilient local entrepreneurs directly to global technical networks turns neighborhood prototypes into cross-border exporters.',
-      imageUrl: '/sim-media/partner-google-africa.jpg',
-    },
-    {
-      id: 'tree-ally-bank',
-      tier: 'ALLIANCE',
-      name: 'Pan-African Development & Audit Alliance',
-      title: 'Treasury Clearing & Governance Oversight',
-      location: 'Continental Charter Network',
-      contribution:
-        'Provides cross-border FX clearing, secondary school instrumentation verification, and published disbursement reconciliation reports.',
-      remark:
-        'Institutional trust is built when rules, timelines, and disbursement milestones are visible to every applicant from Day 1.',
-      imageUrl: '/sim-media/partner-multilateral-bank.jpg',
+      imageUrl: '/src/assets/images/partner_summit_banner_1795358416556.jpg',
     },
   ],
   continentalArms: [
@@ -1702,7 +1699,7 @@ export const FOUNDERS_CONNECTION_TREE: {
 export const NEW_YEAR_PREDRAFTS = {
   cycleLabel: 'New Year Grace Cohort 2027',
   home_hero: {
-    kicker: 'NEW YEAR 2027 GRACE & ELEVATION COHORT · CHARTER RC-8942019',
+    kicker: 'NEW YEAR 2027 GRACE & ELEVATION COHORT',
     motto: 'Step boldly into a new year — realize the enterprise and scholarly rights built for your future.',
     headline: 'Step Into 2027 With Direct Grant Capital, Zero Equity Dilution & A Global Founders Tour.',
     subhead:
@@ -1717,7 +1714,7 @@ export const NEW_YEAR_PREDRAFTS = {
     founderTitle: 'Co-Founder & Continental Governance Desk',
     deliveredLocation: 'Abuja Continental Desk & London Diaspora Assembly',
     deliveredDate: 'New Year 2027 Special Address',
-    photoUrl: '/sim-media/founder-hendrick-lawson.jpg',
+    photoUrl: '/src/assets/images/founder_hendrick_lawson_1797129968488.jpg',
     openingQuote:
       '“Every new calendar year renews our solemn promise: non-dilutive capital paired with fearless mentorship turns quiet resilience into continental prosperity.”',
     paragraphs: [
@@ -1738,7 +1735,7 @@ export const NEW_YEAR_PREDRAFTS = {
       countryBranch: 'West & East Africa Hubs',
       awardDate: '25 January 2027 Cohort',
       awardBadge: 'NEW YEAR 2027',
-      imageUrl: '/sim-media/reward-vault-art.jpg',
+      imageUrl: '/src/assets/images/capital_endowment_vault_1797464484902.jpg',
       ctaLabel: 'Explore 2027 Grant Tiers',
     },
     {
@@ -1750,7 +1747,7 @@ export const NEW_YEAR_PREDRAFTS = {
       countryBranch: 'London · Nairobi · Dubai · Singapore',
       awardDate: '25–31 Monthly Settlement',
       awardBadge: 'GLOBAL TOUR',
-      imageUrl: '/sim-media/global-summit-tour.jpg',
+      imageUrl: '/src/assets/images/global_entrepreneurship_tour_1797464483418.jpg',
       ctaLabel: 'View Tour Itinerary',
     },
     {
@@ -1762,7 +1759,7 @@ export const NEW_YEAR_PREDRAFTS = {
       countryBranch: 'Pan-African & Diaspora Guilds',
       awardDate: 'Monthly Merit Pool (1–200)',
       awardBadge: 'TEAM COHORT',
-      imageUrl: '/sim-media/hero-enterprise.jpg',
+      imageUrl: '/src/assets/images/award_ceremony_entrepreneurs_1797464484022.jpg',
       ctaLabel: 'Assemble Your Team',
     },
   ],

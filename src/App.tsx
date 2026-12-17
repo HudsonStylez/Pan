@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, ChevronDown, Lock, Menu, Moon, Sun, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, Home, Lock, Menu, Moon, Sun, X } from 'lucide-react';
 import { apiFetch, getAuthToken, setAuthToken } from './api.ts';
 import { AuthGate } from './components/AuthGate.tsx';
 import { ApplicantWorkspace } from './components/ApplicantWorkspace.tsx';
@@ -65,6 +65,9 @@ export default function App() {
   const [route, setRoute] = useState<PublicRoutePath>(() =>
     normalizePath(window.location.pathname)
   );
+  const [routeHistory, setRouteHistory] = useState<PublicRoutePath[]>(() => [
+    normalizePath(window.location.pathname),
+  ]);
   const [openMenu, setOpenMenu] = useState<'programme' | 'legal' | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -257,7 +260,26 @@ export default function App() {
       window.history.pushState({}, '', path);
     }
     setRoute(path);
+    setRouteHistory((prev) => (prev[prev.length - 1] === path ? prev : [...prev.slice(-14), path]));
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function goBack() {
+    setOpenMenu(null);
+    setMobileNavOpen(false);
+    setNotificationsOpen(false);
+    if (routeHistory.length > 1) {
+      const nextHistory = routeHistory.slice(0, -1);
+      const prevRoute = nextHistory[nextHistory.length - 1] || '/';
+      setRouteHistory(nextHistory);
+      if (window.location.pathname !== prevRoute) {
+        window.history.pushState({}, '', prevRoute);
+      }
+      setRoute(prevRoute);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    navigate('/');
   }
 
   function handleLogoTap() {
@@ -391,7 +413,7 @@ export default function App() {
                   Pan-African Grant Foundation
                 </div>
                 <div className="text-[11px] font-mono font-medium text-[#92400E] dark:text-amber-300 hidden sm:block tracking-wide">
-                  Continental &amp; Diaspora Charter · RC-8942019
+                  Continental &amp; Diaspora Endowment
                 </div>
               </div>
             </button>
@@ -541,67 +563,88 @@ export default function App() {
                 </button>
 
                 {notificationsOpen && (
-                  <div className="absolute right-0 top-full mt-2.5 w-[calc(100vw-2rem)] max-w-sm sm:w-96 rounded-3xl bento-glass shadow-2xl border border-emerald-950/20 dark:border-emerald-400/25 overflow-hidden z-50">
-                    <div className="px-4 py-3 border-b border-emerald-950/12 dark:border-white/12 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                        {user.role === 'SUPER_ADMIN'
-                          ? 'Admin Operations & User Alerts'
-                          : 'Cohort & Dashboard Alerts'}
-                      </span>
-                      {unreadNotificationsCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            apiFetch('/api/notifications/read', { method: 'POST', body: JSON.stringify({}) })
-                              .then(() => loadNotifications())
-                              .catch(() => {})
-                          }
-                          className="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-semibold border border-[#0B5335]/30 bg-emerald-950/5 text-[#0B5335] hover:bg-emerald-950/10 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 transition-colors cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    <div className="max-h-80 overflow-y-auto divide-y divide-emerald-950/10 dark:divide-white/10">
-                      {notifications.length === 0 ? (
-                        <div className="p-4 text-xs text-[#2F4942] dark:text-stone-300">
-                          No active notifications yet. Updates on registration dates, 200-slot openings, and winner disbursements appear here.
-                        </div>
-                      ) : (
-                        notifications.map((n) => (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px]"
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Dashboard notifications"
+                      className="fixed inset-x-3 top-[68px] sm:inset-auto sm:right-6 sm:top-[68px] sm:w-[400px] max-h-[75vh] flex flex-col rounded-3xl bento-glass shadow-2xl border border-emerald-950/20 dark:border-emerald-400/25 overflow-hidden z-50"
+                    >
+                      <div className="px-4 py-3 border-b border-emerald-950/12 dark:border-white/12 flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-[#081512]/95">
+                        <span className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                          {user.role === 'SUPER_ADMIN'
+                            ? 'Admin Operations & User Alerts'
+                            : 'Cohort & Dashboard Alerts'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {unreadNotificationsCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                apiFetch('/api/notifications/read', { method: 'POST', body: JSON.stringify({}) })
+                                  .then(() => loadNotifications())
+                                  .catch(() => {})
+                              }
+                              className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[#0B5335]/30 bg-emerald-950/5 text-[#0B5335] hover:bg-emerald-950/10 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20 transition-colors cursor-pointer"
+                            >
+                              Mark all read
+                            </button>
+                          )}
                           <button
-                            key={n.id}
                             type="button"
-                            onClick={() => handleNotificationClick(n)}
-                            className={`w-full text-left px-4 py-3 hover:bg-emerald-950/6 dark:hover:bg-emerald-400/12 transition-colors cursor-pointer space-y-1 ${
-                              n.isRead ? 'opacity-75' : 'bg-emerald-50/75 dark:bg-emerald-950/30'
-                            }`}
+                            onClick={() => setNotificationsOpen(false)}
+                            aria-label="Close notifications"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-emerald-950/15 dark:border-white/15 text-[#0D1B17] dark:text-stone-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                           >
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                              <span
-                                className={`font-semibold ${
-                                  n.category === 'ADMIN_UPDATE'
-                                    ? 'text-red-700 dark:text-red-300'
-                                    : 'text-[#92400E] dark:text-amber-300'
-                                }`}
-                              >
-                                {n.category}
-                              </span>
-                              <span className="text-[#2F4942] dark:text-stone-400">
-                                {n.category === 'ADMIN_UPDATE' ? `Admin · ${n.targetSection || 'overview'}` : `Open ${n.targetRoute}`}
-                              </span>
-                            </div>
-                            <div className="text-xs font-semibold text-[#0D1B17] dark:text-white">
-                              {n.title}
-                            </div>
-                            <p className="text-xs text-[#2F4942] dark:text-stone-300 line-clamp-2">
-                              {n.body}
-                            </p>
+                            <X className="w-4 h-4" />
                           </button>
-                        ))
-                      )}
+                        </div>
+                      </div>
+                      <div className="flex-1 overflow-y-auto divide-y divide-emerald-950/10 dark:divide-white/10 bg-white/92 dark:bg-[#071310]/92">
+                        {notifications.length === 0 ? (
+                          <div className="p-5 text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
+                            No active notifications yet. Updates on registration dates, 200-slot openings, and winner disbursements appear here.
+                          </div>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => handleNotificationClick(n)}
+                              className={`w-full text-left px-4 py-3.5 hover:bg-emerald-950/6 dark:hover:bg-emerald-400/12 transition-colors cursor-pointer space-y-1 ${
+                                n.isRead ? 'opacity-75' : 'bg-emerald-50/75 dark:bg-emerald-950/30'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                                <span
+                                  className={`font-semibold ${
+                                    n.category === 'ADMIN_UPDATE'
+                                      ? 'text-red-700 dark:text-red-300'
+                                      : 'text-[#92400E] dark:text-amber-300'
+                                  }`}
+                                >
+                                  {n.category === 'ADMIN_UPDATE' ? 'ADMIN UPDATE' : n.category.replace(/_/g, ' ')}
+                                </span>
+                                <span className="text-[#2F4942] dark:text-stone-400">
+                                  {n.targetRoute === '/portal' ? 'Open Portal' : 'View Page'}
+                                </span>
+                              </div>
+                              <div className="text-xs font-semibold text-[#0D1B17] dark:text-white">
+                                {n.title}
+                              </div>
+                              <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
+                                {n.body}
+                              </p>
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </>
                 )}
               </div>
             )}
@@ -642,7 +685,7 @@ export default function App() {
                     onClick={handleSignOut}
                     className="btn-secondary !min-h-10 !px-4 !py-2 !text-xs"
                   >
-                    Sign Out ({user.role})
+                    Sign Out
                   </button>
                 )}
               </div>
@@ -718,6 +761,39 @@ export default function App() {
         />
       )}
 
+      {/* Persistent Route Backtrack & Home Sub-Bar on non-Home pages */}
+      {route !== '/' && (
+        <div className="no-print border-b border-emerald-950/10 dark:border-white/10 bg-white/75 dark:bg-[#081512]/75 backdrop-blur-md">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="btn-secondary !min-h-8 !px-3 !py-1 !text-xs"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#2F4942] dark:text-stone-300 hover:text-[#0B5335] dark:hover:text-emerald-300 transition-colors cursor-pointer"
+              >
+                <Home className="w-3.5 h-3.5" />
+                Home
+              </button>
+            </div>
+            <span className="text-[11px] font-mono text-[#2F4942] dark:text-stone-400 truncate">
+              {route === '/portal'
+                ? 'Grant Portal'
+                : route.startsWith('/legal/')
+                  ? `Policy · ${route.replace('/legal/', '').replace(/-/g, ' ')}`
+                  : route.replace('/', '').replace(/-/g, ' ')}
+            </span>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1">
         {loading ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 text-sm font-medium text-[#2F4942] dark:text-stone-300">
@@ -751,8 +827,8 @@ export default function App() {
                 Route Access Customized by Administrator
               </h2>
               <p className="text-xs text-[#2F4942] dark:text-stone-300 leading-relaxed">
-                Your administrator has scoped your account access to specific routes ({user.allowedRoutes.join(', ')}).
-                Select one of your permitted views below or contact Foundation support at{' '}
+                Your account access has been focused on specific portal pages. Select one of your
+                available views below or reach Foundation support at{' '}
                 {bootstrap.settings.legal_identity.supportEmail}.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -774,6 +850,7 @@ export default function App() {
             africanCountries={bootstrap.africanCountries}
             paymentConfig={bootstrap.settings.payment_clearing_config}
             onNavigate={navigate}
+            onBack={goBack}
             onPassToPortal={(seed) => {
               setEligibilitySeed(seed);
               setAuthInitialMode('register');
@@ -817,6 +894,7 @@ export default function App() {
             cycles={bootstrap.cycles}
             africanCountries={bootstrap.africanCountries}
             paymentConfig={bootstrap.settings.payment_clearing_config}
+            formRules={bootstrap.settings.form_rules}
             supportEmail={bootstrap.settings.legal_identity.supportEmail}
             initialVerificationToken={verificationToken}
             eligibilitySeed={eligibilitySeed}

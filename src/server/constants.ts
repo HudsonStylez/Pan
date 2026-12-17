@@ -82,9 +82,9 @@ export const DEFAULT_LEGAL_IDENTITY = {
 };
 
 export const DEFAULT_REFUND_POLICY = {
-  title: 'Entry Fee, Refund & Reroll Policy',
+  title: 'Entry Fee, Refund & Re-Entry Policy',
   effectiveDate: '2026-11-22',
-  summary: `One-time cohort fees (${fees.currency} ${fees.individual.toLocaleString()} Individual / ${fees.currency} ${fees.team.toLocaleString()} Team of 4–10 / ${fees.currency} ${fees.reroll.toLocaleString()} Monthly Reroll) are refunded 100% to all ${slots.monthlyWinners} monthly winners alongside their ${fees.currency} ${fees.individualReward.toLocaleString()}+ grant and 1-week tour.`,
+  summary: `One-time entry fees (${fees.currency} ${fees.individual.toLocaleString()} Individual / ${fees.currency} ${fees.team.toLocaleString()} Team of 4–10 / ${fees.currency} ${fees.reroll.toLocaleString()} Next-Month Re-Entry) are refunded 100% to all ${slots.monthlyWinners} monthly winners alongside their ${fees.currency} ${fees.individualReward.toLocaleString()}+ grant and 1-week tour.`,
   fullText: policy.refundText,
 };
 
@@ -101,9 +101,9 @@ export const DEFAULT_PRIVACY_POLICY = {
 };
 
 export const DEFAULT_GRANT_RULES = {
-  title: 'Monthly Cohort Rules (200 Pool · 50 Winners)',
+  title: 'Monthly Grant Rules (200 Spots · 50 Winners)',
   effectiveDate: '2026-11-22',
-  summary: `${slots.monthlyWinners} Monthly Winners (${slots.business} Business · ${slots.school} School) selected from ${slots.maxContestants} contestant numbers (1–200). Opens 3rd, closes 21st, announced 25th.`,
+  summary: `${slots.monthlyWinners} Monthly Winners (${slots.business} Business · ${slots.school} School) selected from ${slots.maxContestants} applicant numbers (1–200). Opens 3rd, closes 21st, announced 25th.`,
   fullText: policy.grantRulesText,
 };
 
@@ -138,21 +138,70 @@ export const DEFAULT_QA_CHECKLIST_STATE = {
   },
 };
 
-export const DEFAULT_EMAIL_TEMPLATES = {
+export const DEFAULT_FORM_RULES = {
+  minStoryWords: 50,
+  maxContestants: slots.maxContestants,
+  allowSkipOptional: true,
+  waitBannerTitle: 'Payment Submitted — Please Wait While Your Payment Is Reviewed',
+  waitBannerMessage:
+    'We heard your submission! Our team is confirming your transfer now. Meanwhile, you can share your referral link toward the 50-referral auto-spot promise or return to any optional items you skipped.',
+};
+
+export const DEFAULT_EMAIL_TEMPLATES: Record<string, { subject: string; body: string }> = {
   email_verification: {
-    subject: 'Verify your Pan-African Grant Portal email address',
-    body: 'Welcome to {{programmeName}} ({{rcNumber}}). Use verification token {{token}} to confirm your email address.',
+    subject: 'Verify your {{programmeName}} email address',
+    body: 'Welcome to {{programmeName}}. Use verification token {{token}} or click the confirmation link to activate your email address and unlock instant entry.',
+  },
+  welcome_registered: {
+    subject: 'Welcome to {{programmeName}} — Referral Code {{referralCode}} Ready',
+    body: 'Hello {{applicantName}}, your account is active! Complete your 5-step application at your own pace and share code {{referralCode}} to start building toward your 50-referral auto-spot.',
+  },
+  draft_saved: {
+    subject: 'Application progress saved — {{cycleName}}',
+    body: 'Hi {{applicantName}}, your application draft #{{applicationId}} ({{completenessScore}}% complete) is safely saved. Any skipped optional fields stay highlighted so you can finish them anytime.',
   },
   application_submitted: {
-    subject: 'Free application received — {{cycleName}} ({{track}})',
-    body: 'Your free application #{{applicationId}} for {{entityName}} is now queued for initial screening.',
+    subject: 'Application #{{applicationId}} received — {{cycleName}} ({{track}})',
+    body: 'Hello {{applicantName}}, your {{track}} application for {{entityName}} has been submitted smoothly in {{cycleName}}. Thank you for sharing your work with {{programmeName}}.',
+  },
+  payment_submitted_wait: {
+    subject: 'Payment proof received — Please wait while your payment is reviewed (APP-{{applicationId}})',
+    body: 'Hi {{applicantName}}, we have received your transfer remark and receipt for Contestant #{{contestantNumber}} (Ref: {{referenceId}}). Please wait while our team reviews your payment. While waiting, you have {{referralsRemaining}} referrals remaining toward the 50-referral auto-spot promise!',
+  },
+  payment_approved: {
+    subject: 'Payment confirmed & entry published — Contestant #{{contestantNumber}}',
+    body: 'Great news {{applicantName}}! Your payment (Ref: {{referenceId}}) has been confirmed and your Contestant #{{contestantNumber}} slot is now officially published in {{cycleName}}.',
   },
   payment_receipt: {
     subject: 'Official Payment Receipt {{receiptNumber}} — {{programmeName}}',
-    body: 'Payment of {{currency}} {{amount}} confirmed via {{gateway}} (Ref: {{gatewayReference}}). Issuing Entity: {{programmeName}}, {{rcNumber}}.',
+    body: 'Payment of {{currency}} {{amount}} confirmed via {{gateway}} (Ref: {{gatewayReference}}) for APP-{{applicationId}}. Receipt Number: {{receiptNumber}}.',
+  },
+  screening_passed: {
+    subject: 'Screening passed — APP-{{applicationId}} moving to panel review',
+    body: 'Congratulations {{applicantName}}, {{entityName}} passed initial review for {{cycleName}}. Please watch your dashboard and Messages & Receipts for your next update.',
+  },
+  screening_failed: {
+    subject: 'Review update for APP-{{applicationId}} — How to refine & re-enter',
+    body: 'Hello {{applicantName}}, your entry APP-{{applicationId}} requires a quick update ({{reason}}). You can edit your draft or re-enter the next monthly cycle with step-by-step tips unlocked.',
+  },
+  referral_milestone: {
+    subject: '50-Referral Milestone Reached — Priority Spot Unlocked!',
+    body: 'Congratulations {{applicantName}}! You reached {{target}} verified referrals and unlocked a guaranteed priority spot in {{programmeName}}.',
+  },
+  reroll_activated: {
+    subject: 'Next-Month Re-Entry active — Winning tips unlocked for APP-{{applicationId}}',
+    body: 'Hi {{applicantName}}, your next-month re-entry into {{cycleName}} is active (Fee: {{currency}} {{rerollFee}}). Helpful starter and continuation tips are now visible across your 5-step application.',
+  },
+  second_chance: {
+    subject: 'Free second-chance re-entry invitation — {{cycleName}}',
+    body: 'Hello {{applicantName}}, we carried your previous work forward with a free re-entry invitation in {{cycleName}}. Confirm in one tap from your dashboard.',
   },
   award_selection: {
     subject: 'Cycle Selection Notice — {{cycleName}}',
-    body: 'Update regarding your application in {{cycleName}}. Please log into your applicant portal to review your status or second-chance entry.',
+    body: 'Update regarding your application APP-{{applicationId}} in {{cycleName}}. Please log into your portal to view your selection status, refund/disbursement schedule, and next steps.',
+  },
+  support_reply: {
+    subject: 'Support desk reply from {{programmeName}}',
+    body: 'Hello {{applicantName}}, our support team replied to your message: "{{replyExcerpt}}". Open the support chatbox anytime to continue the conversation.',
   },
 };

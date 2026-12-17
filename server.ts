@@ -33,7 +33,9 @@ import {
 import {
   AFRICAN_COUNTRIES,
   DEFAULT_CAROUSEL_SLIDES,
+  DEFAULT_EMAIL_TEMPLATES,
   DEFAULT_FAQ_ENTRIES,
+  DEFAULT_FORM_RULES,
   DEFAULT_FOUNDING_SPEECH,
   DEFAULT_HOME_HERO,
   DEFAULT_PAYMENT_CLEARING_CONFIG,
@@ -188,107 +190,111 @@ const paymentRateLimiter = createRateLimiter({
 // Application Completeness & Rubric Scoring Helpers
 // ---------------------------------------------------------------------------
 
+async function getFormRules() {
+  try {
+    const [row] = await db.select().from(settings).where(eq(settings.key, 'form_rules')).limit(1);
+    const val = (row?.valueJson || {}) as Record<string, any>;
+    return {
+      minStoryWords: Math.max(10, Number(val.minStoryWords) || DEFAULT_FORM_RULES.minStoryWords),
+      maxContestants: Math.max(20, Number(val.maxContestants) || DEFAULT_FORM_RULES.maxContestants),
+      allowSkipOptional: val.allowSkipOptional !== false,
+      waitBannerTitle: String(val.waitBannerTitle || DEFAULT_FORM_RULES.waitBannerTitle),
+      waitBannerMessage: String(val.waitBannerMessage || DEFAULT_FORM_RULES.waitBannerMessage),
+    };
+  } catch {
+    return { ...DEFAULT_FORM_RULES };
+  }
+}
+
+async function renderEmailTemplate(
+  key: string,
+  vars: Record<string, string | number>,
+  fallback?: { subject: string; body: string }
+): Promise<{ subject: string; bodyText: string; html: string }> {
+  let tpl = DEFAULT_EMAIL_TEMPLATES[key] || fallback || { subject: 'Foundation Update', body: '' };
+  try {
+    const [row] = await db.select().from(settings).where(eq(settings.key, 'email_templates')).limit(1);
+    const map = (row?.valueJson || {}) as Record<string, { subject?: string; body?: string }>;
+    if (map[key]?.subject || map[key]?.body) {
+      tpl = {
+        subject: map[key].subject || tpl.subject,
+        body: map[key].body || tpl.body,
+      };
+    }
+  } catch {
+    // keep default template
+  }
+
+  const interpolate = (text: string) =>
+    text.replace(/\{\{(\w+)\}\}/g, (_match, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
+
+  const subject = interpolate(tpl.subject);
+  const bodyText = interpolate(tpl.body);
+  const html = `<p>${bodyText.replace(/\n/g, '<br/>')}</p>`;
+  return { subject, bodyText, html };
+}
+
+function countWordsSimple(text: string): number {
+  return String(text || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
 function calculateCompletenessScore(
   track: 'BUSINESS' | 'SCHOOL',
   answers: Record<string, any>,
-  docCount: number
+  docCount: number,
+  minWords = DEFAULT_FORM_RULES.minStoryWords
 ): number {
   let points = 0;
-  const maxPoints = 8;
+  const maxPoints = 5;
 
+  // Step 1: About You & Salutation
   const id = answers?.identity || {};
-  if (
-    id.fullName?.trim() &&
-    id.dob?.trim() &&
-    id.nationality?.trim() &&
-    id.country?.trim() &&
-    id.state?.trim() &&
-    id.city?.trim() &&
-    id.idNumber?.trim()
-  ) {
+  if (id.fullName?.trim() && id.country?.trim() && id.pronoun?.trim() && answers?.acceptedTermsStep1) {
     points += 1;
   }
 
+  // Step 2: Venture / School Name & Payout Bank
   if (track === 'BUSINESS') {
     const ent = answers?.entity || {};
-    if (
-      ent.legalName?.trim() &&
-      ent.rcNumber?.trim() &&
-      ent.tin?.trim() &&
-      ent.bankName?.trim() &&
-      ent.bankAccountName?.trim() &&
-      ent.bankAccountNumber?.trim() &&
-      ent.accountNameMatchesEntity === true
-    ) {
-      points += 1;
-    }
-
-    const ask = answers?.businessAsk || {};
-    if (
-      (ask.sector?.trim() || answers?.sector?.trim()) &&
-      ask.description100?.trim() &&
-      ask.problemAndEvidence?.trim() &&
-      ask.differentiation?.trim() &&
-      Number(ask.fundingAmountRequested) > 0 &&
-      Array.isArray(ask.budgetItems) &&
-      ask.budgetItems.length > 0 &&
-      ask.whatFundsUnlock?.trim() &&
-      ask.milestonePlan12Months?.trim() &&
-      ask.revenueModel?.trim()
-    ) {
+    if (ent.legalName?.trim() && ent.bankName?.trim() && ent.bankAccountName?.trim() && ent.bankAccountNumber?.trim()) {
       points += 1;
     }
   } else {
     const sch = answers?.schoolRegistration || {};
-    if (sch.institutionName?.trim() && sch.studentId?.trim() && sch.level?.trim() && sch.course?.trim() && sch.expectedGraduation?.trim()) {
-      points += 1;
-    }
+    const ent = answers?.entity || {};
     if (
-      sch.refereeName?.trim() &&
-      sch.refereeContact?.trim() &&
-      sch.projectSummary?.trim() &&
-      Array.isArray(sch.budgetItems) &&
-      sch.budgetItems.length > 0
+      sch.institutionName?.trim() &&
+      ent.bankName?.trim() &&
+      ent.bankAccountName?.trim() &&
+      ent.bankAccountNumber?.trim()
     ) {
       points += 1;
     }
   }
 
-  const tr = answers?.traction || {};
-  if (
-    tr.activeCustomers90Days !== undefined &&
-    tr.activeCustomers90Days !== '' &&
-    docCount > 0
-  ) {
+  // Step 3: Proposal Title & Story (>= minWords)
+  const storyText =
+    track === 'BUSINESS'
+      ? String(answers?.businessAsk?.description100 || '')
+      : String(answers?.schoolRegistration?.projectSummary || '');
+  if (answers?.projectTitle?.trim() && countWordsSimple(storyText) >= minWords) {
     points += 1;
-  } else if (docCount > 0) {
+  } else if (answers?.projectTitle?.trim() || countWordsSimple(storyText) >= 15) {
     points += 0.5;
   }
 
+  // Step 4: Lead Contact & Optional File
   const tm = answers?.team || {};
-  if (tm.founderName?.trim() && tm.founderRole?.trim() && tm.founderExperience100?.trim() && tm.legalSignatory?.trim()) {
+  if (tm.founderName?.trim() || docCount > 0) {
     points += 1;
   }
 
-  const rc = answers?.riskCompliance || {};
-  const cc = rc.consentChecks || {};
-  if (cc.auditInspection && cc.duplicateCheckConsent && cc.privacyCharterConsent) {
-    points += 1;
-  }
-
+  // Step 5: Pledge & Typed Signature
   const dec = answers?.declarations || {};
-  if (
-    dec.truthfulInformation &&
-    dec.corporateAccountOnly &&
-    dec.oneEntryPerCycle &&
-    dec.postScreeningFeeRule &&
-    dec.typedSignature?.trim() &&
-    dec.declarationDate?.trim()
-  ) {
-    points += 1;
-  }
-
-  if (answers?.projectTitle?.trim() || answers?.businessAsk?.sector?.trim() || answers?.sector?.trim()) {
+  if (dec.truthfulInformation && dec.typedSignature?.trim()) {
     points += 1;
   }
 
@@ -1061,6 +1067,7 @@ app.get('/api/public/bootstrap', async (_req, res) => {
         founding_speech: siteSettings.founding_speech || DEFAULT_FOUNDING_SPEECH,
         carousel_slides: siteSettings.carousel_slides || DEFAULT_CAROUSEL_SLIDES,
         faq_entries: siteSettings.faq_entries || DEFAULT_FAQ_ENTRIES,
+        form_rules: siteSettings.form_rules || DEFAULT_FORM_RULES,
         payment_clearing_config:
           siteSettings.payment_clearing_config || DEFAULT_PAYMENT_CLEARING_CONFIG,
       },
@@ -1116,24 +1123,20 @@ app.post('/api/public/eligibility', async (req, res) => {
     }
 
     if (!applicantType || !applicantType.trim()) {
-      reasons.push('Select an applicant entity type.');
-    } else if (cleanTrack === 'BUSINESS' && applicantType === 'UNREGISTERED_INDIVIDUAL') {
-      reasons.push(
-        'Track mismatch: the Business Grant requires a registered African legal entity with an RC number and corporate bank account (unregistered individuals are not eligible).'
-      );
+      reasons.push('Select an applicant category.');
     } else if (cleanTrack === 'BUSINESS' && applicantType === 'STUDENT_OR_SCHOOL') {
       reasons.push(
-        'Track mismatch: students and accredited schools should select the School Grant track rather than the Business Grant track.'
+        'Track tip: students and accredited schools should select the School Grant track.'
       );
     } else if (cleanTrack === 'SCHOOL' && applicantType === 'REGISTERED_BUSINESS') {
       reasons.push(
-        'Track mismatch: registered commercial enterprises should select the Business Grant track rather than the School Grant track.'
+        'Track tip: business founders and commercial ventures should select the Business Grant track.'
       );
     }
 
     if (!consent) {
       reasons.push(
-        'Consent confirmation is required to proceed with African citizenship and corporate/school banking checks.'
+        'Please confirm your details above to proceed to your 5-step application.'
       );
     }
 
@@ -1143,7 +1146,7 @@ app.post('/api/public/eligibility', async (req, res) => {
         track: cleanTrack,
         country: cleanCountry,
         reasons,
-        summary: 'Eligibility check did not pass. Review the specific requirements listed below.',
+        summary: 'A few quick items need adjustment before continuing.',
       });
     }
 
@@ -1152,7 +1155,7 @@ app.post('/api/public/eligibility', async (req, res) => {
       track: cleanTrack,
       country: cleanCountry,
       reasons: [],
-      summary: `Eligible for ${cleanTrack} Grant Track (${cleanCountry}). Submission is completely free; assessment fee applies only after passing initial screening.`,
+      summary: `Great news! You qualify for the ${cleanTrack} Grant Track (${cleanCountry}). Continue straight to your simple 5-step application and Step 6 payment.`,
     });
   } catch (error) {
     console.error('Eligibility check failed:', error);
@@ -1461,27 +1464,29 @@ app.post('/api/user/avatar', requireAuth, async (req: AuthRequest, res) => {
 app.post('/api/auth/register', authRateLimiter, async (req, res) => {
   try {
     await ensureInitialFoundationData();
-    const { email, phone, password } = req.body as {
+    const { email, phone, password, fullName } = req.body as {
       email?: string;
       phone?: string;
       password?: string;
+      fullName?: string;
     };
     const cleanEmail = email?.trim().toLowerCase() || '';
     const cleanPhone = phone?.trim() || '';
+    const cleanFullName = fullName?.trim() || '';
 
     if (!cleanEmail || !cleanEmail.includes('@')) {
       return res.status(400).json({ error: 'Valid email address is required.' });
     }
-    if (!cleanPhone || cleanPhone.length < 8) {
-      return res.status(400).json({ error: 'Valid African phone number with country code is required.' });
+    if (cleanPhone && cleanPhone.length < 7) {
+      return res.status(400).json({ error: 'If provided, please enter a valid phone number.' });
     }
-    if (!password || password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+    if (!password || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
     }
 
     const duplicateErr = await checkRegistrationDuplicates({
       email: cleanEmail,
-      phone: cleanPhone,
+      phone: cleanPhone || undefined,
     });
     if (duplicateErr) {
       return res.status(409).json({ error: duplicateErr });
@@ -1510,7 +1515,7 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
         .insert(users)
         .values({
           email: cleanEmail,
-          phone: cleanPhone,
+          phone: cleanPhone || null,
           passwordHash,
           role: 'APPLICANT',
           emailVerified: false,
@@ -1528,11 +1533,26 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
         .where(eq(users.id, inserted.id))
         .returning();
 
+      if (cleanFullName) {
+        await tx.insert(applicantProfiles).values({
+          userId: withRefCode.id,
+          fullName: cleanFullName,
+          dob: '',
+          nationality: '',
+          country: 'Nigeria',
+          state: '',
+          city: '',
+          idType: 'Optional',
+          idNumber: `REG-${withRefCode.id}`,
+          applicantType: 'BUSINESS',
+        });
+      }
+
       if (matchedReferrerId) {
         await tx.insert(referrals).values({
           referrerUserId: matchedReferrerId,
           nomineeEmail: cleanEmail,
-          nomineeName: cleanEmail.split('@')[0],
+          nomineeName: cleanFullName || cleanEmail.split('@')[0],
           nomineeCountry: 'Nigeria',
           track: 'BUSINESS',
           note: 'Registered via community referral code',
@@ -1546,7 +1566,13 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
         entityType: 'user',
         entityId: withRefCode.id,
         beforeJson: null,
-        afterJson: { email: cleanEmail, phone: cleanPhone, role: 'APPLICANT', referredByUserId: matchedReferrerId },
+        afterJson: {
+          email: cleanEmail,
+          phone: cleanPhone || null,
+          fullName: cleanFullName || null,
+          role: 'APPLICANT',
+          referredByUserId: matchedReferrerId,
+        },
         ip,
       });
 
@@ -1555,14 +1581,19 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
 
     const legal = await getLegalIdentity();
     const verificationUrl = `/portal?verifyToken=${encodeURIComponent(verificationToken)}`;
+    const verifyTpl = await renderEmailTemplate('email_verification', {
+      programmeName: legal.programmeName,
+      token: verificationToken,
+      email: cleanEmail,
+    });
     await dispatchEmail({
       userId: user.id,
       to: cleanEmail,
       template: 'email_verification',
       category: 'VERIFICATION',
-      subject: `Verify your email — ${legal.programmeName}`,
-      html: `<p>Click your verification link to confirm ${cleanEmail}.</p>`,
-      bodyText: `Welcome to ${legal.programmeName} (${legal.rcNumber}). Use the verification link to confirm ${cleanEmail}.\nVerification Token: ${verificationToken}`,
+      subject: verifyTpl.subject,
+      html: verifyTpl.html,
+      bodyText: `${verifyTpl.bodyText}\nVerification Token: ${verificationToken}`,
       actionLabel: 'Verify Email Address',
       actionUrl: verificationUrl,
       payloadJson: {
@@ -1570,9 +1601,26 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
       },
     });
 
+    const welcomeTpl = await renderEmailTemplate('welcome_registered', {
+      programmeName: legal.programmeName,
+      applicantName: cleanFullName || cleanEmail.split('@')[0],
+      referralCode: user.referralCode || `PAEEGF-${user.id}79`,
+    });
+    await dispatchEmail({
+      userId: user.id,
+      to: cleanEmail,
+      template: 'welcome_registered',
+      category: 'WELCOME',
+      subject: welcomeTpl.subject,
+      html: welcomeTpl.html,
+      bodyText: welcomeTpl.bodyText,
+      actionLabel: 'Start 5-Step Application',
+      actionUrl: '/portal',
+    });
+
     await notifySuperAdmins({
-      title: `New Applicant Registered · ${cleanEmail}`,
-      body: `A new portal user (${cleanEmail}) registered${matchedReferrerId ? ' via referral code' : ''} and is queued for KYC & application entry.`,
+      title: `New Applicant Registered · ${cleanFullName || cleanEmail}`,
+      body: `A new portal user (${cleanFullName ? `${cleanFullName} — ` : ''}${cleanEmail}) registered${matchedReferrerId ? ' via referral code' : ''} and started their application.`,
       targetSection: 'users',
     });
 
@@ -1588,6 +1636,7 @@ app.post('/api/auth/register', authRateLimiter, async (req, res) => {
         id: user.id,
         email: user.email,
         phone: user.phone,
+        fullName: cleanFullName || null,
         role: user.role,
         emailVerified: user.emailVerified,
         phoneVerified: user.phoneVerified,
@@ -1640,6 +1689,12 @@ app.post('/api/auth/login', authRateLimiter, async (req, res) => {
       }
     }
 
+    const [profileRow] = await db
+      .select({ fullName: applicantProfiles.fullName })
+      .from(applicantProfiles)
+      .where(eq(applicantProfiles.userId, user.id))
+      .limit(1);
+
     const token = signSessionToken({
       userId: user.id,
       email: user.email,
@@ -1652,6 +1707,7 @@ app.post('/api/auth/login', authRateLimiter, async (req, res) => {
         id: user.id,
         email: user.email,
         phone: user.phone,
+        fullName: profileRow?.fullName ?? null,
         role: user.role,
         emailVerified: user.emailVerified,
         phoneVerified: user.phoneVerified,
@@ -1681,6 +1737,7 @@ app.post('/api/auth/firebase-signin', authRateLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Google account must expose a verified email address.' });
     }
     const cleanEmail = decoded.email.toLowerCase();
+    const googleName = typeof decoded.name === 'string' ? decoded.name.trim() : '';
 
     const [existingByEmail] = await db
       .select()
@@ -1704,7 +1761,22 @@ app.post('/api/auth/firebase-signin', authRateLimiter, async (req, res) => {
           set: { email: cleanEmail },
         })
         .returning();
-      userRecord = inserted;
+      const assignedRefCode = inserted.referralCode || `PAEEGF-${inserted.id}79`;
+      if (!inserted.referralCode) {
+        const [updatedRef] = await db
+          .update(users)
+          .set({ referralCode: assignedRefCode })
+          .where(eq(users.id, inserted.id))
+          .returning();
+        userRecord = updatedRef;
+      } else {
+        userRecord = inserted;
+      }
+      await notifySuperAdmins({
+        title: `New Google Sign-In Registered · ${googleName || cleanEmail}`,
+        body: `A new user (${googleName ? `${googleName} — ` : ''}${cleanEmail}) joined via Google Sign-In.`,
+        targetSection: 'users',
+      });
     } else if (!userRecord.uid) {
       const [updated] = await db
         .update(users)
@@ -1716,6 +1788,31 @@ app.post('/api/auth/firebase-signin', authRateLimiter, async (req, res) => {
 
     if (!userRecord.active) {
       return res.status(403).json({ error: 'This account has been deactivated by the programme administrator.' });
+    }
+
+    let [profileRow] = await db
+      .select({ fullName: applicantProfiles.fullName })
+      .from(applicantProfiles)
+      .where(eq(applicantProfiles.userId, userRecord.id))
+      .limit(1);
+
+    if (!profileRow && googleName) {
+      const [createdProfile] = await db
+        .insert(applicantProfiles)
+        .values({
+          userId: userRecord.id,
+          fullName: googleName,
+          dob: '',
+          nationality: '',
+          country: 'Nigeria',
+          state: '',
+          city: '',
+          idType: 'Optional',
+          idNumber: `REG-${userRecord.id}`,
+          applicantType: 'BUSINESS',
+        })
+        .returning({ fullName: applicantProfiles.fullName });
+      profileRow = createdProfile;
     }
 
     const token = signSessionToken({
@@ -1730,6 +1827,7 @@ app.post('/api/auth/firebase-signin', authRateLimiter, async (req, res) => {
         id: userRecord.id,
         email: userRecord.email,
         phone: userRecord.phone,
+        fullName: profileRow?.fullName ?? (googleName || null),
         role: userRecord.role,
         emailVerified: userRecord.emailVerified,
         phoneVerified: userRecord.phoneVerified,
@@ -1755,7 +1853,7 @@ app.post('/api/auth/resend-email', authRateLimiter, requireAuth, async (req: Aut
     if (user.emailVerified) {
       return res.json({ alreadyVerified: true });
     }
-    const verificationToken = `sim_verify_${crypto.randomBytes(12).toString('hex')}`;
+    const verificationToken = `paeegf_verify_${crypto.randomBytes(12).toString('hex')}`;
     await db
       .update(users)
       .set({ emailVerificationTokenHash: hashToken(verificationToken) })
@@ -1763,14 +1861,19 @@ app.post('/api/auth/resend-email', authRateLimiter, requireAuth, async (req: Aut
 
     const legal = await getLegalIdentity();
     const verificationUrl = `/portal?verifyToken=${encodeURIComponent(verificationToken)}`;
+    const verifyTpl = await renderEmailTemplate('email_verification', {
+      programmeName: legal.programmeName,
+      token: verificationToken,
+      email: user.email,
+    });
     await dispatchEmail({
       userId: user.id,
       to: user.email,
       template: 'email_verification',
       category: 'VERIFICATION',
-      subject: `Verify your email — ${legal.programmeName}`,
-      html: `<p>Click your verification link to confirm ${user.email}.</p>`,
-      bodyText: `Verify your applicant email (${user.email}) for ${legal.programmeName} (${legal.rcNumber}).\nVerification Token: ${verificationToken}`,
+      subject: verifyTpl.subject,
+      html: verifyTpl.html,
+      bodyText: `${verifyTpl.bodyText}\nVerification Token: ${verificationToken}`,
       actionLabel: 'Verify Email Address',
       actionUrl: verificationUrl,
       payloadJson: { token: verificationToken },
@@ -2405,20 +2508,12 @@ app.put('/api/applicant/profile', requireAuth, async (req: AuthRequest, res) => 
       applicantType,
     } = req.body as Record<string, string>;
 
-    if (
-      !fullName?.trim() ||
-      !dob?.trim() ||
-      !nationality?.trim() ||
-      !country?.trim() ||
-      !state?.trim() ||
-      !city?.trim() ||
-      !idType?.trim() ||
-      !idNumber?.trim()
-    ) {
-      return res.status(400).json({ error: 'All applicant identity fields are required.' });
+    if (!fullName?.trim() || !country?.trim()) {
+      return res.status(400).json({ error: 'Full name and country are required.' });
     }
 
-    if (!isAfricanCountry(nationality) || !isAfricanCountry(country)) {
+    const resolvedNationality = (nationality?.trim() || country.trim());
+    if (!isAfricanCountry(resolvedNationality) || !isAfricanCountry(country)) {
       return res.status(403).json({
         error:
           'Eligibility restricted: only citizens and residents of African Union member states may apply.',
@@ -2426,7 +2521,7 @@ app.put('/api/applicant/profile', requireAuth, async (req: AuthRequest, res) => 
     }
 
     const trackType = applicantType === 'SCHOOL' ? 'SCHOOL' : 'BUSINESS';
-    const cleanIdNumber = idNumber.trim().toUpperCase();
+    const cleanIdNumber = idNumber?.trim() ? idNumber.trim().toUpperCase() : `ID-${userId}`;
 
     const dupeMsg = await checkProfileDuplicate({ idNumber: cleanIdNumber, excludeUserId: userId });
     if (dupeMsg) {
@@ -2441,17 +2536,22 @@ app.put('/api/applicant/profile', requireAuth, async (req: AuthRequest, res) => 
         .where(eq(applicantProfiles.userId, userId))
         .limit(1);
 
+      const safeDob = dob?.trim() || existing?.dob || '1990-01-01';
+      const safeState = state?.trim() || existing?.state || 'General';
+      const safeCity = city?.trim() || existing?.city || 'General';
+      const safeIdType = idType?.trim() || existing?.idType || 'OPTIONAL';
+
       if (existing) {
         const [updated] = await tx
           .update(applicantProfiles)
           .set({
             fullName: fullName.trim(),
-            dob: dob.trim(),
-            nationality: nationality.trim(),
+            dob: safeDob,
+            nationality: resolvedNationality,
             country: country.trim(),
-            state: state.trim(),
-            city: city.trim(),
-            idType: idType.trim(),
+            state: safeState,
+            city: safeCity,
+            idType: safeIdType,
             idNumber: cleanIdNumber,
             applicantType: trackType,
           })
@@ -2475,12 +2575,12 @@ app.put('/api/applicant/profile', requireAuth, async (req: AuthRequest, res) => 
         .values({
           userId,
           fullName: fullName.trim(),
-          dob: dob.trim(),
-          nationality: nationality.trim(),
+          dob: safeDob,
+          nationality: resolvedNationality,
           country: country.trim(),
-          state: state.trim(),
-          city: city.trim(),
-          idType: idType.trim(),
+          state: safeState,
+          city: safeCity,
+          idType: safeIdType,
           idNumber: cleanIdNumber,
           applicantType: trackType,
         })
@@ -2523,16 +2623,11 @@ app.post('/api/applicant/entities', requireAuth, async (req: AuthRequest, res) =
 
     if (
       !legalName?.trim() ||
-      !rcNumber?.trim() ||
-      !tin?.trim() ||
-      !registrationDate?.trim() ||
-      !registeredAddress?.trim() ||
-      !operationalAddress?.trim() ||
       !bankName?.trim() ||
       !bankAccountName?.trim() ||
       !bankAccountNumber?.trim()
     ) {
-      return res.status(400).json({ error: 'All corporate entity and corporate bank fields are required.' });
+      return res.status(400).json({ error: 'Venture name and payout bank details are required.' });
     }
 
     const bankMatch = checkCorporateAccountMatch(legalName, bankAccountName);
@@ -2540,7 +2635,7 @@ app.post('/api/applicant/entities', requireAuth, async (req: AuthRequest, res) =
       return res.status(400).json({ error: bankMatch.reason });
     }
 
-    const cleanRc = rcNumber.trim().toUpperCase();
+    const cleanRc = rcNumber?.trim() ? rcNumber.trim().toUpperCase() : `UNREG-${userId}-${Date.now().toString().slice(-4)}`;
     const cleanAcct = bankAccountNumber.trim();
     const dupeMsg = await checkEntityDuplicates({
       rcNumber: cleanRc,
@@ -2559,10 +2654,10 @@ app.post('/api/applicant/entities', requireAuth, async (req: AuthRequest, res) =
           legalName: legalName.trim(),
           rcNumber: cleanRc,
           smedanNumber: smedanNumber?.trim() || null,
-          tin: tin.trim().toUpperCase(),
-          registrationDate: registrationDate.trim(),
-          registeredAddress: registeredAddress.trim(),
-          operationalAddress: operationalAddress.trim(),
+          tin: tin?.trim() ? tin.trim().toUpperCase() : 'OPTIONAL',
+          registrationDate: registrationDate?.trim() || '2024-01-01',
+          registeredAddress: registeredAddress?.trim() || 'Optional / Not provided',
+          operationalAddress: operationalAddress?.trim() || 'Optional / Not provided',
           bankName: bankName.trim(),
           bankAccountName: bankAccountName.trim(),
           bankAccountNumber: cleanAcct,
@@ -2669,7 +2764,13 @@ app.put('/api/applications/draft', requireAuth, async (req: AuthRequest, res) =>
       ? (String((req.body as any)?.teamScopeMode || cleanAnswers?.teamEntry?.scopeMode) as TeamScopeKey)
       : 'PER_MEMBER_STEP';
 
-    const completenessScore = calculateCompletenessScore(resolvedTrack, cleanAnswers, docRows.length);
+    const formRules = await getFormRules();
+    const completenessScore = calculateCompletenessScore(
+      resolvedTrack,
+      cleanAnswers,
+      docRows.length,
+      formRules.minStoryWords
+    );
     const priorityCategory = String((req.body as any)?.priorityCategory || cleanAnswers?.priorityCategory || 'STANDARD');
     const priorityStory = String((req.body as any)?.priorityStory || cleanAnswers?.priorityStory || '').trim() || null;
     const computedTeamGrant = entryTier === 'TEAM'
@@ -2830,11 +2931,13 @@ app.post('/api/documents/upload', requireAuth, async (req: AuthRequest, res) => 
         })
         .returning();
 
+      const formRules = await getFormRules();
       const allDocs = await tx.select().from(documents).where(eq(documents.applicationId, appRow.id));
       const updatedCompleteness = calculateCompletenessScore(
         appRow.track,
         appRow.answersJson as Record<string, any>,
-        allDocs.length
+        allDocs.length,
+        formRules.minStoryWords
       );
       await tx
         .update(applications)
@@ -2891,11 +2994,13 @@ app.delete('/api/documents/:id', requireAuth, async (req: AuthRequest, res) => {
     const ip = getClientIp(req);
     await db.transaction(async (tx) => {
       await tx.delete(documents).where(eq(documents.id, docId));
+      const formRules = await getFormRules();
       const remaining = await tx.select().from(documents).where(eq(documents.applicationId, appRow.id));
       const updatedCompleteness = calculateCompletenessScore(
         appRow.track,
         appRow.answersJson as Record<string, any>,
-        remaining.length
+        remaining.length,
+        formRules.minStoryWords
       );
       await tx
         .update(applications)
@@ -2948,65 +3053,36 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
     const incomingAnswers = (req.body as { answersJson?: Record<string, any> })?.answersJson;
     const answers = (incomingAnswers || appRow.answersJson || {}) as Record<string, any>;
 
-    // Validate Section 1 Identity
+    const formRules = await getFormRules();
+    const minStoryWords = formRules.minStoryWords;
+
+    // Validate Step 1 Identity & Salutation
     const id = answers.identity || {};
-    if (
-      !id.fullName?.trim() ||
-      !id.dob?.trim() ||
-      !id.nationality?.trim() ||
-      !id.country?.trim() ||
-      !id.state?.trim() ||
-      !id.city?.trim() ||
-      !id.idNumber?.trim()
-    ) {
-      return res.status(400).json({ error: 'Section 1 (Identity & eligibility) is incomplete.' });
+    if (!id.fullName?.trim() || !id.country?.trim()) {
+      return res.status(400).json({ error: 'Step 1 (Your name and country) is required.' });
     }
-    if (!isAfricanCountry(id.nationality) || !isAfricanCountry(id.country)) {
+    if (!id.pronoun?.trim()) {
+      id.pronoun = 'Rather not say';
+    }
+    const resolvedNationality = String(id.nationality || id.country).trim();
+    if (!isAfricanCountry(resolvedNationality) || !isAfricanCountry(id.country)) {
       return res.status(403).json({
         error: 'Only citizens and residents of African Union member states may submit an application.',
       });
     }
-    const idDupe = await checkProfileDuplicate({ idNumber: id.idNumber, excludeUserId: user.id });
+    const resolvedIdNumber = id.idNumber?.trim() ? String(id.idNumber).trim().toUpperCase() : `ID-${user.id}`;
+    const idDupe = await checkProfileDuplicate({ idNumber: resolvedIdNumber, excludeUserId: user.id });
     if (idDupe) return res.status(409).json({ error: idDupe });
 
-    // Validate Risk disclosures (explanation required when YES)
-    const disclosures = answers.riskCompliance?.disclosures || {};
-    for (const [k, d] of Object.entries(disclosures) as Array<[string, any]>) {
-      if (d?.answer === 'YES' && !String(d?.explanation || '').trim()) {
-        return res.status(400).json({
-          error: `Section 6 disclosure "${k}" is marked YES and requires a mandatory explanation.`,
-        });
-      }
-    }
-    const consents = answers.riskCompliance?.consentChecks || {};
-    if (!consents.auditInspection || !consents.duplicateCheckConsent || !consents.privacyCharterConsent) {
-      return res.status(400).json({ error: 'All three Section 6 consent checkboxes are required.' });
-    }
-
-    // Validate Declarations
+    // Validate Step 5 Single Simple Pledge & Typed Signature
     const dec = answers.declarations || {};
-    if (
-      !dec.truthfulInformation ||
-      !dec.corporateAccountOnly ||
-      !dec.oneEntryPerCycle ||
-      !dec.postScreeningFeeRule ||
-      !dec.typedSignature?.trim() ||
-      !dec.declarationDate?.trim()
-    ) {
+    if (!dec.truthfulInformation || !dec.typedSignature?.trim()) {
       return res.status(400).json({
-        error: 'All four Section 7 declarations, your typed signature, and the date are required.',
+        error: 'Step 5 requires your confirmation checkbox and typed signature.',
       });
     }
 
     const docRows = await db.select().from(documents).where(eq(documents.applicationId, appRow.id));
-    if (docRows.length === 0) {
-      return res.status(400).json({
-        error:
-          appRow.track === 'SCHOOL'
-            ? 'Upload at least one PDF/JPG supporting file (Proof of enrolment).'
-            : 'Upload at least one supporting corporate or traction PDF/JPG document in Section 4.',
-      });
-    }
 
     const [cycleRow] = await db.select().from(cycles).where(eq(cycles.id, appRow.cycleId)).limit(1);
     if (!cycleRow || cycleRow.status !== 'OPEN' || simNow().getTime() > cycleRow.closeAt.getTime()) {
@@ -3018,23 +3094,18 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
 
     const ip = getClientIp(req);
     let linkedEntityId: number | null = appRow.entityId;
+    const ent = answers.entity || {};
+
+    if (!ent.bankName?.trim() || !ent.bankAccountName?.trim() || !ent.bankAccountNumber?.trim()) {
+      return res.status(400).json({
+        error: 'Step 2 requires your payout bank name, account name, and account number.',
+      });
+    }
 
     if (appRow.track === 'BUSINESS') {
-      const ent = answers.entity || {};
-      if (
-        !ent.legalName?.trim() ||
-        !ent.rcNumber?.trim() ||
-        !ent.tin?.trim() ||
-        !ent.registrationDate?.trim() ||
-        !ent.registeredAddress?.trim() ||
-        !ent.operationalAddress?.trim() ||
-        !ent.bankName?.trim() ||
-        !ent.bankAccountName?.trim() ||
-        !ent.bankAccountNumber?.trim() ||
-        !ent.accountNameMatchesEntity
-      ) {
+      if (!ent.legalName?.trim()) {
         return res.status(400).json({
-          error: 'Section 2 (Entity & corporate bank registration + entity match confirmation) is required for Business applications.',
+          error: 'Step 2 requires your business or venture name.',
         });
       }
 
@@ -3043,11 +3114,11 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
         return res.status(400).json({ error: bankCheck.reason });
       }
 
-      const cleanRc = String(ent.rcNumber).trim().toUpperCase();
+      const cleanRc = ent.rcNumber?.trim() ? String(ent.rcNumber).trim().toUpperCase() : `UNREG-${user.id}`;
       const cleanAcct = String(ent.bankAccountNumber).trim();
       const existingEntity = linkedEntityId
         ? (await db.select().from(entities).where(eq(entities.id, linkedEntityId)).limit(1))[0]
-        : (await db.select().from(entities).where(and(eq(entities.userId, user.id), eq(entities.rcNumber, cleanRc))).limit(1))[0];
+        : (await db.select().from(entities).where(and(eq(entities.userId, user.id), eq(entities.bankAccountNumber, cleanAcct))).limit(1))[0];
 
       const dupeErr = await checkEntityDuplicates({
         rcNumber: cleanRc,
@@ -3063,10 +3134,10 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
             legalName: String(ent.legalName).trim(),
             rcNumber: cleanRc,
             smedanNumber: ent.smedanNumber?.trim() || null,
-            tin: String(ent.tin).trim().toUpperCase(),
-            registrationDate: String(ent.registrationDate).trim(),
-            registeredAddress: String(ent.registeredAddress).trim(),
-            operationalAddress: String(ent.operationalAddress).trim(),
+            tin: ent.tin?.trim() ? String(ent.tin).trim().toUpperCase() : 'OPTIONAL',
+            registrationDate: ent.registrationDate?.trim() || '2024-01-01',
+            registeredAddress: ent.registeredAddress?.trim() || 'Optional / Not provided',
+            operationalAddress: ent.operationalAddress?.trim() || 'Optional / Not provided',
             bankName: String(ent.bankName).trim(),
             bankAccountName: String(ent.bankAccountName).trim(),
             bankAccountNumber: cleanAcct,
@@ -3083,10 +3154,10 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
             legalName: String(ent.legalName).trim(),
             rcNumber: cleanRc,
             smedanNumber: ent.smedanNumber?.trim() || null,
-            tin: String(ent.tin).trim().toUpperCase(),
-            registrationDate: String(ent.registrationDate).trim(),
-            registeredAddress: String(ent.registeredAddress).trim(),
-            operationalAddress: String(ent.operationalAddress).trim(),
+            tin: ent.tin?.trim() ? String(ent.tin).trim().toUpperCase() : 'OPTIONAL',
+            registrationDate: ent.registrationDate?.trim() || '2024-01-01',
+            registeredAddress: ent.registeredAddress?.trim() || 'Optional / Not provided',
+            operationalAddress: ent.operationalAddress?.trim() || 'Optional / Not provided',
             bankName: String(ent.bankName).trim(),
             bankAccountName: String(ent.bankAccountName).trim(),
             bankAccountNumber: cleanAcct,
@@ -3097,37 +3168,23 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
       }
 
       const ask = answers.businessAsk || {};
-      if (
-        !ask.description100?.trim() ||
-        !ask.problemAndEvidence?.trim() ||
-        !ask.differentiation?.trim() ||
-        Number(ask.fundingAmountRequested) <= 0 ||
-        !Array.isArray(ask.budgetItems) ||
-        ask.budgetItems.length === 0
-      ) {
-        return res.status(400).json({ error: 'Section 3 (Business & the ask + line-item budget) must be completed.' });
+      const storyWords = countWordsSimple(String(ask.description100 || ''));
+      if (!answers.projectTitle?.trim() || storyWords < minStoryWords) {
+        return res.status(400).json({
+          error: `Step 3 requires a proposal title and a clear story of at least ${minStoryWords} words (currently ${storyWords} words).`,
+        });
       }
     } else {
       const sch = answers.schoolRegistration || {};
-      if (
-        !sch.institutionName?.trim() ||
-        !sch.studentId?.trim() ||
-        !sch.level?.trim() ||
-        !sch.course?.trim() ||
-        !sch.expectedGraduation?.trim() ||
-        !sch.refereeName?.trim() ||
-        !sch.refereeContact?.trim() ||
-        !sch.projectSummary?.trim() ||
-        !Array.isArray(sch.budgetItems) ||
-        sch.budgetItems.length === 0
-      ) {
+      const storyWords = countWordsSimple(String(sch.projectSummary || ''));
+      if (!sch.institutionName?.trim() || !answers.projectTitle?.trim() || storyWords < minStoryWords) {
         return res.status(400).json({
-          error: 'School registration, referee details, project summary, and project budget must be completed.',
+          error: `Step 2/3 requires your school name, project title, and a story of at least ${minStoryWords} words (currently ${storyWords} words).`,
         });
       }
     }
 
-    const completenessScore = calculateCompletenessScore(appRow.track, answers, docRows.length);
+    const completenessScore = calculateCompletenessScore(appRow.track, answers, docRows.length, minStoryWords);
     const virtualAccount = appRow.virtualAccountNumber || generateDeterministicAccountNumber(appRow.id);
     const submittedAt = simNow();
 
@@ -3139,18 +3196,22 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
         .where(eq(applicantProfiles.userId, user.id))
         .limit(1);
 
+      const safeDob = id.dob?.trim() || existingProf?.dob || '1990-01-01';
+      const safeState = id.state?.trim() || existingProf?.state || 'General';
+      const safeCity = id.city?.trim() || existingProf?.city || 'General';
+
       if (existingProf) {
         await tx
           .update(applicantProfiles)
           .set({
             fullName: String(id.fullName).trim(),
-            dob: String(id.dob).trim(),
-            nationality: String(id.nationality).trim(),
+            dob: safeDob,
+            nationality: resolvedNationality,
             country: String(id.country).trim(),
-            state: String(id.state).trim(),
-            city: String(id.city).trim(),
-            idType: String(id.idType || 'NIN').trim(),
-            idNumber: String(id.idNumber).trim().toUpperCase(),
+            state: safeState,
+            city: safeCity,
+            idType: String(id.idType || 'OPTIONAL').trim(),
+            idNumber: resolvedIdNumber,
             applicantType: appRow.track,
           })
           .where(eq(applicantProfiles.userId, user.id));
@@ -3158,13 +3219,13 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
         await tx.insert(applicantProfiles).values({
           userId: user.id,
           fullName: String(id.fullName).trim(),
-          dob: String(id.dob).trim(),
-          nationality: String(id.nationality).trim(),
+          dob: safeDob,
+          nationality: resolvedNationality,
           country: String(id.country).trim(),
-          state: String(id.state).trim(),
-          city: String(id.city).trim(),
-          idType: String(id.idType || 'NIN').trim(),
-          idNumber: String(id.idNumber).trim().toUpperCase(),
+          state: safeState,
+          city: safeCity,
+          idType: String(id.idType || 'OPTIONAL').trim(),
+          idNumber: resolvedIdNumber,
           applicantType: appRow.track,
         });
       }
@@ -3249,8 +3310,17 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
     const legal = await getLegalIdentity();
     const entityOrSchoolLabel =
       appRow.track === 'SCHOOL'
-        ? String(answers.schoolRegistration?.institutionName || 'Accredited School')
-        : String(answers.entity?.legalName || 'Registered Enterprise');
+        ? String(answers.schoolRegistration?.institutionName || 'School Project')
+        : String(answers.entity?.legalName || 'Grant Venture');
+
+    const submitTpl = await renderEmailTemplate('application_submitted', {
+      programmeName: legal.programmeName,
+      applicationId: submitted.id,
+      cycleName: cycleRow.name,
+      track: appRow.track,
+      applicantName: String(id.fullName || user.email),
+      entityName: entityOrSchoolLabel,
+    });
 
     await dispatchEmail({
       userId: user.id,
@@ -3258,9 +3328,9 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
       to: user.email,
       template: 'application_submitted',
       category: 'SCREENING',
-      subject: `Free application APP-${submitted.id} received — ${cycleRow.name}`,
-      html: `<p>Your free ${appRow.track} application for <strong>${entityOrSchoolLabel}</strong> has entered initial screening at ${legal.programmeName} (${legal.rcNumber}).</p>`,
-      bodyText: `Application APP-${submitted.id} (${appRow.track}) for ${entityOrSchoolLabel} has been locked and submitted for free initial screening (${completenessScore}% completeness). Support Desk: ${legal.supportEmail}. You will only be invited to settle the interview & assessment fee if your application passes initial screening.`,
+      subject: submitTpl.subject,
+      html: submitTpl.html,
+      bodyText: submitTpl.bodyText,
       payloadJson: { applicationId: submitted.id, track: appRow.track, completenessScore },
     });
 
@@ -3270,9 +3340,9 @@ app.post('/api/applications/:id/submit', applyRateLimiter, requireAuth, async (r
       to: legal.supportEmail,
       template: 'admin_application_alert',
       category: 'ADMIN_ALERT',
-      subject: `New Verified Submission APP-${submitted.id}: ${entityOrSchoolLabel} (${appRow.track})`,
-      html: `<p>Applicant ${user.email} completed profile verification and submitted APP-${submitted.id}.</p>`,
-      bodyText: `Administration Alert: Verified applicant ${user.email} (${entityOrSchoolLabel}) submitted ${appRow.track} application APP-${submitted.id} under priority track ${submitted.priorityCategory}. Completeness: ${completenessScore}%.`,
+      subject: `New Submission APP-${submitted.id}: ${entityOrSchoolLabel} (${appRow.track})`,
+      html: `<p>Applicant ${user.email} submitted APP-${submitted.id}.</p>`,
+      bodyText: `Administration Alert: ${user.email} (${entityOrSchoolLabel}) submitted ${appRow.track} application APP-${submitted.id} under priority track ${submitted.priorityCategory}. Completeness: ${completenessScore}%.`,
       payloadJson: { applicationId: submitted.id, applicantEmail: user.email, priorityCategory: submitted.priorityCategory },
     });
 
@@ -3394,14 +3464,19 @@ app.post('/api/referrals', requireAuth, async (req: AuthRequest, res) => {
 
     const legal = await getLegalIdentity();
     if (nextCount === target) {
+      const refTpl = await renderEmailTemplate('referral_milestone', {
+        programmeName: legal.programmeName,
+        applicantName: user.email.split('@')[0],
+        target,
+      });
       await dispatchEmail({
         userId: user.id,
         to: user.email,
         template: 'referral_milestone',
         category: 'SELECTION',
-        subject: `50-Referral Milestone Reached — Priority Spot Unlocked (${legal.programmeName})`,
-        html: `<p>Congratulations! You championed ${target} builders and unlocked an automatic priority spot.</p>`,
-        bodyText: `Milestone Confirmed (${legal.programmeName}, ${legal.rcNumber}): You reached ${target} verified community referrals and unlocked a guaranteed priority award spot!`,
+        subject: refTpl.subject,
+        html: refTpl.html,
+        bodyText: refTpl.bodyText,
       });
       await createUserNotification({
         userId: user.id,
@@ -4075,6 +4150,9 @@ app.get('/api/admin/overview', requireAuth, requireRole('SUPER_ADMIN'), async (_
       winnerRows,
       allApps,
       allPayments,
+      allProfiles,
+      allEntities,
+      allReferrals,
     ] = await Promise.all([
       db.select().from(cycles).orderBy(desc(cycles.createdAt)),
       db.select().from(sponsors).orderBy(sponsors.id),
@@ -4104,6 +4182,9 @@ app.get('/api/admin/overview', requireAuth, requireRole('SUPER_ADMIN'), async (_
       db.select().from(winners).orderBy(desc(winners.createdAt)),
       db.select().from(applications).orderBy(desc(applications.createdAt)),
       db.select().from(payments).orderBy(desc(payments.createdAt)),
+      db.select().from(applicantProfiles),
+      db.select().from(entities).orderBy(desc(entities.createdAt)),
+      db.select().from(referrals).orderBy(desc(referrals.createdAt)),
     ]);
 
     const [chatRows, notifRows] = await Promise.all([
@@ -4124,6 +4205,61 @@ app.get('/api/admin/overview', requireAuth, requireRole('SUPER_ADMIN'), async (_
         settingsObj[s.key] = s.valueJson;
       }
     }
+
+    const enrichedUsers = staffRows.map((u) => {
+      const prof = allProfiles.find((p) => p.userId === u.id);
+      const userApps = allApps.filter((a) => a.userId === u.id);
+      const latestApp = userApps[0] || null;
+      const ent = allEntities.find((e) => e.userId === u.id);
+      const answers = (latestApp?.answersJson || {}) as Record<string, any>;
+      const appIdentity = (answers.identity || {}) as Record<string, any>;
+      const appEntity = (answers.entity || {}) as Record<string, any>;
+      const appProposal = (answers.proposal || {}) as Record<string, any>;
+      const userReferrals = allReferrals.filter((r) => r.referrerUserId === u.id);
+      const unreadMsgs = chatRows.filter(
+        (m) => m.userId === u.id && !m.readByAdmin && m.senderRole !== 'SUPER_ADMIN'
+      ).length;
+
+      return {
+        ...u,
+        fullName: prof?.fullName || (typeof appIdentity.fullName === 'string' ? appIdentity.fullName : null) || null,
+        pronoun: typeof appIdentity.pronoun === 'string' ? appIdentity.pronoun : null,
+        country: prof?.country || (typeof appIdentity.country === 'string' ? appIdentity.country : null) || null,
+        state: prof?.state || (typeof appIdentity.state === 'string' ? appIdentity.state : null) || null,
+        city: prof?.city || (typeof appIdentity.city === 'string' ? appIdentity.city : null) || null,
+        preferredContact: typeof appIdentity.preferredContact === 'string' ? appIdentity.preferredContact : null,
+        whatsappNumber: typeof appIdentity.whatsappNumber === 'string' ? appIdentity.whatsappNumber : null,
+        entityName:
+          ent?.legalName ||
+          (typeof appEntity.legalName === 'string' ? appEntity.legalName : null) ||
+          (typeof appEntity.schoolName === 'string' ? appEntity.schoolName : null) ||
+          null,
+        bankName: ent?.bankName || (typeof appEntity.bankName === 'string' ? appEntity.bankName : null) || null,
+        bankAccountNumber:
+          ent?.bankAccountNumber ||
+          (typeof appEntity.bankAccountNumber === 'string' ? appEntity.bankAccountNumber : null) ||
+          null,
+        bankAccountName:
+          ent?.bankAccountName ||
+          (typeof appEntity.bankAccountName === 'string' ? appEntity.bankAccountName : null) ||
+          null,
+        applicationsCount: userApps.length,
+        latestAppId: latestApp?.id ?? null,
+        latestTrack: latestApp?.track ?? null,
+        latestStatus: latestApp?.status ?? null,
+        latestPaymentStatus: latestApp?.paymentStatus ?? null,
+        latestContestantNumber: latestApp?.contestantNumber ?? null,
+        latestEntryTier: latestApp?.entryTier ?? null,
+        latestProjectTitle:
+          typeof appProposal.title === 'string' && appProposal.title.trim()
+            ? appProposal.title.trim()
+            : null,
+        latestExpectedGrantAmount: latestApp?.expectedGrantAmount ?? null,
+        referralsCount: userReferrals.length,
+        referralsRemaining: Math.max(0, 50 - userReferrals.length),
+        unreadSupportCount: unreadMsgs,
+      };
+    });
 
     const enrichedSecondChances = scRows.map((sc) => {
       const usr = staffRows.find((u) => u.id === sc.userId);
@@ -4157,7 +4293,7 @@ app.get('/api/admin/overview', requireAuth, requireRole('SUPER_ADMIN'), async (_
       cycles: allCycles,
       sponsors: allSponsors,
       settings: settingsObj,
-      users: staffRows,
+      users: enrichedUsers,
       reviewers: reviewerRows,
       auditLogs: recentAudits,
       emailLogs: recentEmails,
@@ -4173,7 +4309,7 @@ app.get('/api/admin/overview', requireAuth, requireRole('SUPER_ADMIN'), async (_
       notifications: notifRows,
       contestantPool: {
         cycleId: activeCycle?.id || null,
-        cycleName: activeCycle?.name || 'Monthly Cohort',
+        cycleName: activeCycle?.name || 'Monthly Round',
         maxContestants: activeCycle?.maxContestants || simSlots.maxContestants,
         claimedCount: claimedNumbers.length,
         claimedNumbers,
@@ -5188,27 +5324,43 @@ app.post('/api/admin/applications/:id/action', requireAuth, requireRole('SUPER_A
     });
 
     if (applicantUser && (action === 'PASS_SCREENING' || action === 'FAIL_SCREENING')) {
+      const ans = (appRow.answersJson || {}) as Record<string, any>;
+      const applicantLabel = String(ans.identity?.fullName || applicantUser.email);
+      const entityLabel = String(ans.entity?.legalName || ans.schoolRegistration?.institutionName || 'Your Entry');
       if (action === 'PASS_SCREENING') {
+        const passTpl = await renderEmailTemplate('screening_passed', {
+          programmeName: legal.programmeName,
+          applicationId,
+          applicantName: applicantLabel,
+          entityName: entityLabel,
+          cycleName: cycleRow?.name || 'Monthly Cohort',
+        });
         await dispatchEmail({
           userId: applicantUser.id,
           applicationId,
           to: applicantUser.email,
-          template: 'screening-pass',
+          template: 'screening_passed',
           category: 'SCREENING',
-          subject: `Passed Initial Screening — Next Step: Settlement Instructions (APP-${applicationId})`,
-          html: `<p>Your ${appRow.track} application APP-${applicationId} passed initial screening.</p>`,
-          bodyText: `Congratulations! Application APP-${applicationId} passed initial screening.\nTransfer ${curr} ${fee.toLocaleString()} to account ${acctNumber} (${virtualBank.name} / ${legal.programmeName}) before ${deadlineAt.toISOString()}.`,
+          subject: passTpl.subject,
+          html: passTpl.html,
+          bodyText: `${passTpl.bodyText}\nAccount: ${acctNumber} (${virtualBank.name}) · Fee: ${curr} ${fee.toLocaleString()}`,
         });
       } else {
+        const failTpl = await renderEmailTemplate('screening_failed', {
+          programmeName: legal.programmeName,
+          applicationId,
+          applicantName: applicantLabel,
+          reason: reason || 'Please review your proposal details.',
+        });
         await dispatchEmail({
           userId: applicantUser.id,
           applicationId,
           to: applicantUser.email,
           template: 'screening_failed',
           category: 'DECLINE',
-          subject: `Eligibility Screening Outcome (APP-${applicationId}) — ${legal.programmeName}`,
-          html: `<p>Your application APP-${applicationId} did not pass initial screening. Reason: ${reason}</p>`,
-          bodyText: `Application APP-${applicationId} marked ELIGIBILITY_FAILED. Reason: ${reason}`,
+          subject: failTpl.subject,
+          html: failTpl.html,
+          bodyText: failTpl.bodyText,
         });
       }
     }
@@ -5484,6 +5636,7 @@ app.put('/api/admin/settings/:key', requireAuth, requireRole('SUPER_ADMIN'), asy
       'privacy_policy',
       'grant_rules',
       'email_templates',
+      'form_rules',
       'home_hero',
       'founding_speech',
       'carousel_slides',
@@ -6145,15 +6298,27 @@ app.patch(
             targetSection: 'overview',
           });
           if (applicantUser) {
+            const ans = (appRow.answersJson || {}) as Record<string, any>;
+            const [cycleRow] = await db.select().from(cycles).where(eq(cycles.id, appRow.cycleId)).limit(1);
+            const appTpl = await renderEmailTemplate('payment_approved', {
+              programmeName: legal.programmeName,
+              applicantName: String(ans.identity?.fullName || applicantUser.email),
+              contestantNumber: appRow.contestantNumber || appRow.id,
+              referenceId: updated.gatewayReference,
+              cycleName: cycleRow?.name || 'Monthly Cohort',
+              receiptNumber: updated.receiptNumber || '',
+              currency: updated.currency,
+              amount: updated.amount.toLocaleString(),
+            });
             await dispatchEmail({
               userId: applicantUser.id,
               applicationId: appRow.id,
               to: applicantUser.email,
-              template: 'payment_receipt',
+              template: 'payment_approved',
               category: 'RECEIPT',
-              subject: `Payment Confirmed & Entry Published (Contestant #${appRow.contestantNumber || appRow.id}) — ${legal.programmeName}`,
-              html: `<p>Your payment (${updated.currency} ${updated.amount.toLocaleString()}) is approved and your application APP-${appRow.id} is auto-published.</p>`,
-              bodyText: `Payment Confirmed (${updated.receiptNumber || updated.gatewayReference}). Contestant #${appRow.contestantNumber || appRow.id} is locked & published in the monthly cohort.`,
+              subject: appTpl.subject,
+              html: appTpl.html,
+              bodyText: appTpl.bodyText,
             });
           }
         }
@@ -6407,15 +6572,35 @@ app.patch('/api/admin/payments/:id', requireAuth, requireRole('SUPER_ADMIN'), as
         ? (await db.select().from(users).where(eq(users.id, appRow.userId)).limit(1))[0]
         : null;
       if (applicantUser) {
+        const ans = ((appRow?.answersJson as Record<string, any>) || {});
+        const [cycleRow] = appRow
+          ? await db.select().from(cycles).where(eq(cycles.id, appRow.cycleId)).limit(1)
+          : [null];
+        const isPaid = updated.status === 'PAID' || updated.status === 'PAID_OVERPAID';
+        const tplKey = isPaid ? 'payment_approved' : 'payment_receipt';
+        const payTpl = await renderEmailTemplate(tplKey, {
+          programmeName: legal.programmeName,
+          applicantName: String(ans.identity?.fullName || applicantUser.email),
+          contestantNumber: appRow?.contestantNumber || updated.applicationId,
+          referenceId: updated.gatewayReference,
+          cycleName: cycleRow?.name || 'Monthly Cohort',
+          currency: updated.currency,
+          amount: updated.amount.toLocaleString(),
+          gateway: updated.gateway,
+          gatewayReference: updated.gatewayReference,
+          applicationId: updated.applicationId,
+          receiptNumber: updated.receiptNumber || 'Pending',
+        });
+        const detailFooter = `Status: ${updated.status}\nMethod: ${updated.gateway}\nAccount: ${updated.targetAccountNumber || 'Assigned Desk'}\nAmount: ${updated.currency} ${updated.amount.toLocaleString()}\nReceipt: ${updated.receiptNumber || 'Pending'}\nNote: ${updated.notes || 'Updated by Programme Administrator.'}`;
         await dispatchEmail({
           userId: applicantUser.id,
           applicationId: updated.applicationId,
           to: applicantUser.email,
-          template: 'payment_updated',
-          category: updated.status === 'PAID' ? 'RECEIPT' : 'PAYMENT_UPDATE',
-          subject: `Payment Ledger Updated (${updated.gatewayReference}) — ${legal.programmeName}`,
-          html: `<p>Your assessment fee payment (${updated.currency} ${updated.amount.toLocaleString()}) status is now <strong>${updated.status}</strong> via ${updated.gateway}.</p>`,
-          bodyText: `Assessment Payment Update (${legal.programmeName}, ${legal.rcNumber})\nApplication: APP-${updated.applicationId}\nStatus: ${updated.status}\nMethod: ${updated.gateway}\nAccount: ${updated.targetAccountNumber || 'Assigned Desk'}\nAmount: ${updated.currency} ${updated.amount.toLocaleString()}\nReceipt: ${updated.receiptNumber || 'Pending'}\nNote: ${updated.notes || 'Updated by Programme Administrator.'}`,
+          template: tplKey,
+          category: isPaid ? 'RECEIPT' : 'PAYMENT_UPDATE',
+          subject: isPaid ? payTpl.subject : `Payment Update (${updated.gatewayReference}) — ${payTpl.subject}`,
+          html: `${payTpl.html}<p><strong>Ledger Status:</strong> ${updated.status} via ${updated.gateway} (${updated.currency} ${updated.amount.toLocaleString()})</p>`,
+          bodyText: `${payTpl.bodyText}\n\n${detailFooter}`,
         });
       }
     }
@@ -7045,27 +7230,37 @@ app.post(
 
       const legal = await getLegalIdentity();
       if (applicantUser) {
+        const [cycleRow] = await db.select().from(cycles).where(eq(cycles.id, appRow.cycleId)).limit(1);
+        const ans = ((appRow.answersJson as Record<string, any>) || {});
+        const applicantDisplay = String(ans.identity?.fullName || applicantUser.email);
+        const awardTpl = await renderEmailTemplate('award_selection', {
+          programmeName: legal.programmeName,
+          applicantName: applicantDisplay,
+          applicationId,
+          cycleName: cycleRow?.name || 'Monthly Cohort',
+          track: appRow.track,
+        });
         if (decision === 'SELECTED') {
           await dispatchEmail({
             userId: applicantUser.id,
             applicationId,
             to: applicantUser.email,
-            template: 'selection_award',
+            template: 'award_selection',
             category: 'SELECTION',
-            subject: `Grant Selection Approved (APP-${applicationId}) — ${legal.programmeName}`,
-            html: `<p>Congratulations! Your ${appRow.track} application APP-${applicationId} has been selected by the Final Governance Panel.</p>`,
-            bodyText: `Congratulations! Application APP-${applicationId} has been approved for a ${appRow.track} grant under ${legal.programmeName} (${legal.rcNumber}). Note: ${decisionNote?.trim() || 'Final panel sign-off completed.'}`,
+            subject: `Grant Selection Approved (APP-${applicationId}) — ${awardTpl.subject}`,
+            html: `${awardTpl.html}<p>Congratulations! Your ${appRow.track} application APP-${applicationId} has been selected by the Final Governance Panel.</p>`,
+            bodyText: `${awardTpl.bodyText}\n\nCongratulations ${applicantDisplay}! Application APP-${applicationId} has been approved for a ${appRow.track} grant under ${legal.programmeName}. Note: ${decisionNote?.trim() || 'Final panel sign-off completed.'}`,
           });
         } else {
           await dispatchEmail({
             userId: applicantUser.id,
             applicationId,
             to: applicantUser.email,
-            template: 'selection_decline',
+            template: 'award_selection',
             category: 'DECLINE',
-            subject: `Grant Panel Decision Notice (APP-${applicationId}) — ${legal.programmeName}`,
-            html: `<p>Final panel decision for APP-${applicationId}. Feedback: ${compiledReviewerFeedback}</p>`,
-            bodyText: `Decision Notice for Application APP-${applicationId} (${legal.programmeName}, ${legal.rcNumber}).\n\nReviewer & Panel Feedback:\n- ${compiledReviewerFeedback}\n\n${
+            subject: `Cohort Decision Notice (APP-${applicationId}) — ${awardTpl.subject}`,
+            html: `${awardTpl.html}<p>Final panel decision for APP-${applicationId}. Feedback: ${compiledReviewerFeedback}</p>`,
+            bodyText: `${awardTpl.bodyText}\n\nDecision Notice for Application APP-${applicationId} (${legal.programmeName}).\n\nReviewer & Panel Feedback:\n- ${compiledReviewerFeedback}\n\n${
               grantSecondChance
                 ? 'Second-Chance Entry Granted: Because you settled your post-screening assessment fee, you automatically receive one free entry into the next open grant cycle.'
                 : ''
@@ -8040,8 +8235,8 @@ app.post('/api/applications/:id/submit-payment-proof', paymentRateLimiter, requi
     if (!appRow) return res.status(404).json({ error: 'Application not found.' });
 
     const cleanRemark = String(paymentRemark || '').trim();
-    if (cleanRemark.length < 5) {
-      return res.status(400).json({ error: 'Please enter a brief completion remark confirming your transfer details.' });
+    if (cleanRemark.length < 3) {
+      return res.status(400).json({ error: 'Please enter a brief completion remark or transfer reference.' });
     }
 
     let receiptFileUrl = appRow.paymentReceiptUrl || '';
@@ -8072,8 +8267,8 @@ app.post('/api/applications/:id/submit-payment-proof', paymentRateLimiter, requi
       receiptFileUrl = `/sim-uploads/${storedName}`;
     }
 
-    if (!receiptFileUrl) {
-      return res.status(400).json({ error: 'Upload a screenshot/image or PDF receipt of your transfer.' });
+    if (!receiptFileUrl && cleanRemark.length < 5) {
+      return res.status(400).json({ error: 'Upload a receipt file or enter your full transfer confirmation note.' });
     }
 
     const now = simNow();
@@ -8085,7 +8280,7 @@ app.post('/api/applications/:id/submit-payment-proof', paymentRateLimiter, requi
           status: 'PAYMENT_PENDING',
           paymentStatus: 'PENDING',
           paymentRemark: cleanRemark,
-          paymentReceiptUrl: receiptFileUrl,
+          paymentReceiptUrl: receiptFileUrl || null,
         })
         .where(eq(applications.id, appRow.id))
         .returning();
@@ -8105,7 +8300,7 @@ app.post('/api/applications/:id/submit-payment-proof', paymentRateLimiter, requi
         await tx
           .update(payments)
           .set({
-            receiptUrl: receiptFileUrl,
+            receiptUrl: receiptFileUrl || null,
             notes: `Applicant Proof Remark: ${cleanRemark}`,
           })
           .where(eq(payments.id, pendingPay.id));
@@ -8117,31 +8312,68 @@ app.post('/api/applications/:id/submit-payment-proof', paymentRateLimiter, requi
         entityType: 'application',
         entityId: appRow.id,
         beforeJson: { status: appRow.status },
-        afterJson: { status: 'PAYMENT_PENDING', paymentReceiptUrl: receiptFileUrl, paymentRemark: cleanRemark },
+        afterJson: { status: 'PAYMENT_PENDING', paymentReceiptUrl: receiptFileUrl || null, paymentRemark: cleanRemark },
         ip,
       });
 
       return updApp;
     });
 
+    const myRefs = await db
+      .select({ id: referrals.id })
+      .from(referrals)
+      .where(eq(referrals.referrerUserId, user.id));
+    const referralsRemaining = Math.max(0, simSlots.referralTarget - myRefs.length);
+    const ans = (updated.answersJson || {}) as Record<string, any>;
+    const legal = await getLegalIdentity();
+    const formRules = await getFormRules();
+    const waitTpl = await renderEmailTemplate('payment_submitted_wait', {
+      programmeName: legal.programmeName,
+      applicationId: updated.id,
+      applicantName: String(ans.identity?.fullName || user.email),
+      contestantNumber: updated.contestantNumber || updated.id,
+      referenceId: referenceId?.trim() || `APP-${updated.id}`,
+      referralsRemaining,
+    });
+
+    await dispatchEmail({
+      userId: user.id,
+      applicationId: updated.id,
+      to: user.email,
+      template: 'payment_submitted_wait',
+      category: 'PAYMENT_PENDING',
+      subject: waitTpl.subject,
+      html: waitTpl.html,
+      bodyText: waitTpl.bodyText,
+      actionLabel: 'Open Referral Hub',
+      actionUrl: '/portal',
+    });
+
     await createUserNotification({
       userId: user.id,
       category: 'PAYMENT',
-      title: `Transfer Proof Received — Pending Confirmation`,
-      body: `We received your receipt for APP-${appRow.id} (Contestant #${updated.contestantNumber || appRow.id}). Once treasury confirms your transfer, your full entry is auto-published.`,
+      title: formRules.waitBannerTitle,
+      body: `We received your payment confirmation for APP-${appRow.id} (#${updated.contestantNumber || appRow.id}). Please wait while your payment is reviewed — ${referralsRemaining} referrals left to unlock your auto-spot!`,
       targetRoute: '/portal',
-      targetSection: 'overview',
+      targetSection: 'referrals',
     });
 
     await notifySuperAdmins({
       title: `Payment Proof Uploaded · APP-${appRow.id} (#${updated.contestantNumber || appRow.id})`,
-      body: `${user.email} submitted transfer proof ("${cleanRemark.slice(0, 100)}") for treasury verification.`,
+      body: `${user.email} submitted transfer confirmation ("${cleanRemark.slice(0, 100)}") for review.`,
       targetSection: 'payments',
     });
 
     broadcastEvent('payment:updated', { applicationId: appRow.id, status: 'PAYMENT_PENDING' });
     broadcastEvent('application:updated', { applicationId: appRow.id, status: 'PAYMENT_PENDING' });
-    res.json({ application: updated, paymentReceiptUrl: receiptFileUrl, submittedAt: now.toISOString() });
+    res.json({
+      application: updated,
+      paymentReceiptUrl: receiptFileUrl || null,
+      submittedAt: now.toISOString(),
+      waitBannerTitle: formRules.waitBannerTitle,
+      waitBannerMessage: formRules.waitBannerMessage,
+      referralsRemaining,
+    });
   } catch (error) {
     console.error('Submit payment proof failed:', error);
     res.status(500).json({ error: 'Unable to submit payment confirmation proof.' });
@@ -8222,6 +8454,25 @@ app.post('/api/applications/:id/reroll', paymentRateLimiter, requireAuth, async 
       });
 
       return { application: updatedApp, rerollPayment };
+    });
+
+    const rerollTpl = await renderEmailTemplate('reroll_activated', {
+      programmeName: legal.programmeName,
+      applicantName: String((appRow.answersJson as any)?.identity?.fullName || user.email),
+      applicationId: appRow.id,
+      cycleName: openCycle?.name || 'Monthly Cohort',
+      currency,
+      rerollFee: rerollFee.toLocaleString(),
+    });
+    await dispatchEmail({
+      userId: user.id,
+      applicationId: appRow.id,
+      to: user.email,
+      template: 'reroll_activated',
+      category: 'CYCLE',
+      subject: rerollTpl.subject,
+      html: rerollTpl.html,
+      bodyText: rerollTpl.bodyText,
     });
 
     await createUserNotification({
@@ -8522,6 +8773,8 @@ app.post('/api/admin/chat/reply', requireAuth, requireRole('SUPER_ADMIN'), async
       .returning();
 
     if (targetUserId) {
+      const [targetUser] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1);
+      const legal = await getLegalIdentity();
       await createUserNotification({
         userId: targetUserId,
         category: 'CHAT',
@@ -8530,6 +8783,22 @@ app.post('/api/admin/chat/reply', requireAuth, requireRole('SUPER_ADMIN'), async
         targetRoute: '/portal',
         targetSection: 'chat',
       });
+      if (targetUser) {
+        const supTpl = await renderEmailTemplate('support_reply', {
+          programmeName: legal.programmeName,
+          applicantName: targetUser.email.split('@')[0],
+          replyExcerpt: messageText.trim().slice(0, 140),
+        });
+        await dispatchEmail({
+          userId: targetUser.id,
+          to: targetUser.email,
+          template: 'support_reply',
+          category: 'SUPPORT',
+          subject: supTpl.subject,
+          html: supTpl.html,
+          bodyText: supTpl.bodyText,
+        });
+      }
     }
 
     broadcastEvent('chat:updated', { threadKey: cleanKey, messageId: created.id, collapsed: Boolean(collapseAfter) });

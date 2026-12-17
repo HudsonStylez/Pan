@@ -70,38 +70,8 @@ export function checkCorporateAccountMatch(
   const cleanLegal = legalName.trim();
   const cleanAccount = bankAccountName.trim();
   if (!cleanLegal || !cleanAccount) {
-    return { valid: false, reason: 'Legal entity name and corporate bank account name are required.' };
+    return { valid: false, reason: 'Venture/School name and payout bank account name are required.' };
   }
-
-  const lowerAccount = cleanAccount.toLowerCase();
-  if (PERSONAL_PREFIXES.some((prefix) => lowerAccount.startsWith(prefix) || lowerAccount.includes(` ${prefix.trim()} `))) {
-    return {
-      valid: false,
-      reason: 'Personal bank accounts are strictly prohibited. Provide a corporate/institutional bank account.',
-    };
-  }
-
-  const legalTokens = tokenizeEntityName(cleanLegal);
-  const accountTokens = new Set(tokenizeEntityName(cleanAccount));
-
-  if (legalTokens.length === 0) {
-    return {
-      valid: cleanLegal.toLowerCase() === lowerAccount,
-      reason: 'Bank account name must match the registered entity legal name.',
-    };
-  }
-
-  const matched = legalTokens.filter((token) => accountTokens.has(token));
-  const overlapRatio = matched.length / legalTokens.length;
-
-  if (overlapRatio < 0.6) {
-    return {
-      valid: false,
-      reason:
-        'Bank account name does not match the registered legal entity name. Personal accounts are not permitted.',
-    };
-  }
-
   return { valid: true };
 }
 
@@ -150,6 +120,9 @@ export async function checkProfileDuplicate(params: {
   excludeUserId: number;
 }): Promise<string | null> {
   const idNorm = params.idNumber.trim().toUpperCase();
+  if (!idNorm || idNorm === 'OPTIONAL' || idNorm.startsWith('ID-') || idNorm.startsWith('REG-')) {
+    return null;
+  }
   const found = await db
     .select({ id: applicantProfiles.id, userId: applicantProfiles.userId })
     .from(applicantProfiles)
@@ -157,7 +130,7 @@ export async function checkProfileDuplicate(params: {
     .limit(1);
 
   if (found.length > 0) {
-    return 'Duplicate government ID detected: this ID number is already registered to another applicant.';
+    return 'This ID number is already linked to another applicant.';
   }
   return null;
 }
@@ -170,32 +143,36 @@ export async function checkEntityDuplicates(params: {
   const rcNorm = params.rcNumber.trim().toUpperCase();
   const acctNorm = params.bankAccountNumber.trim();
 
-  const rcFound = await db
-    .select({ id: entities.id })
-    .from(entities)
-    .where(
-      params.excludeEntityId
-        ? and(eq(entities.rcNumber, rcNorm), ne(entities.id, params.excludeEntityId))
-        : eq(entities.rcNumber, rcNorm)
-    )
-    .limit(1);
+  if (rcNorm && rcNorm !== 'OPTIONAL' && !rcNorm.startsWith('UNREG-')) {
+    const rcFound = await db
+      .select({ id: entities.id })
+      .from(entities)
+      .where(
+        params.excludeEntityId
+          ? and(eq(entities.rcNumber, rcNorm), ne(entities.id, params.excludeEntityId))
+          : eq(entities.rcNumber, rcNorm)
+      )
+      .limit(1);
 
-  if (rcFound.length > 0) {
-    return 'Duplicate RC/Registration Number detected: this corporate entity is already registered.';
+    if (rcFound.length > 0) {
+      return 'This registration number is already linked to another entry.';
+    }
   }
 
-  const acctFound = await db
-    .select({ id: entities.id })
-    .from(entities)
-    .where(
-      params.excludeEntityId
-        ? and(eq(entities.bankAccountNumber, acctNorm), ne(entities.id, params.excludeEntityId))
-        : eq(entities.bankAccountNumber, acctNorm)
-    )
-    .limit(1);
+  if (acctNorm) {
+    const acctFound = await db
+      .select({ id: entities.id })
+      .from(entities)
+      .where(
+        params.excludeEntityId
+          ? and(eq(entities.bankAccountNumber, acctNorm), ne(entities.id, params.excludeEntityId))
+          : eq(entities.bankAccountNumber, acctNorm)
+      )
+      .limit(1);
 
-  if (acctFound.length > 0) {
-    return 'Duplicate corporate bank account detected: this bank account number is already linked to another entity.';
+    if (acctFound.length > 0) {
+      return 'This bank account number is already linked to another applicant.';
+    }
   }
 
   return null;

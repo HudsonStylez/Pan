@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../db/index.ts';
-import { users } from '../db/schema.ts';
+import { applicantProfiles, users } from '../db/schema.ts';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { verifySessionToken } from './crypto.ts';
 
@@ -18,6 +18,7 @@ export interface AuthenticatedUser {
   uid: string | null;
   email: string;
   phone: string | null;
+  fullName?: string | null;
   role: AppRole;
   emailVerified: boolean;
   phoneVerified: boolean;
@@ -70,8 +71,14 @@ export const requireAuth = async (
       if (!user.active) {
         return res.status(403).json({ error: 'This account has been deactivated by the programme administrator.' });
       }
+      const [prof] = await db
+        .select({ fullName: applicantProfiles.fullName })
+        .from(applicantProfiles)
+        .where(eq(applicantProfiles.userId, user.id))
+        .limit(1);
       req.authUser = {
         ...user,
+        fullName: prof?.fullName ?? null,
         allowedRoutes: Array.isArray(user.allowedRoutes) ? user.allowedRoutes : [],
       };
       return next();
@@ -110,8 +117,14 @@ export const requireAuth = async (
     if (!existing.active) {
       return res.status(403).json({ error: 'This account has been deactivated by the programme administrator.' });
     }
+    const [prof] = await db
+      .select({ fullName: applicantProfiles.fullName })
+      .from(applicantProfiles)
+      .where(eq(applicantProfiles.userId, existing.id))
+      .limit(1);
     req.authUser = {
       ...existing,
+      fullName: prof?.fullName ?? null,
       allowedRoutes: Array.isArray(existing.allowedRoutes) ? existing.allowedRoutes : [],
     };
     return next();
